@@ -22,12 +22,16 @@ jobs:
         run: python3 gen.py prod
       - name: Comprobar PHP
         run: for f in out-prod/api/*.php; do php -l "$f"; done
-      - name: Dejar la web generada en la rama 'publicado'
+      - name: Dejar la web generada en la rama 'publicado' (historial continuo, sin forzar)
         run: |
-          cd out-prod
-          git init -q -b publicado
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin publicado:publicado || true
+          if git rev-parse --verify publicado >/dev/null 2>&1; then git worktree add /tmp/pub publicado; else git worktree add --orphan -b publicado /tmp/pub; fi
+          find /tmp/pub -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a out-prod/. /tmp/pub/
+          cd /tmp/pub
           git add -A
+          git diff --cached --quiet && echo "Sin cambios" && exit 0
           git commit -qm "Web generada desde ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" publicado
+          git push origin publicado
