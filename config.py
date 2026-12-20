@@ -20,4 +20,4 @@ ROJO = "#C60B12"
 OSCURO = "#1E130D"
 
 # Logo: cuando Pablo lo suba, se guarda en common/img/logo.png y se pone LOGO = True
-LOGO = False
+LOGO = True

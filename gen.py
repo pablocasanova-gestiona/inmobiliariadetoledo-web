@@ -55,7 +55,7 @@ INMUEBLES = cargar_inmuebles()
 # ---------------------------------------------------------------- plantilla
 def cabecera_marca():
     if C.LOGO:
-        return f'<img src="/assets/img/logo.png" alt="{e(C.MARCA)}" width="180" height="48">'
+        return f'<img src="/assets/img/logo.png" alt="{e(C.MARCA)}" width="190" height="48" class="logo">'
     return f'<span class="marca-texto"><b>Inmobiliaria</b> de Toledo</span>'
 
 
@@ -117,7 +117,8 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
 <meta property="og:description" content="{e(descripcion)}">
 <meta property="og:url" content="{canon}">
 <meta name="theme-color" content="{C.ROJO}">
-<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/img/icono-180.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/img/icono-180.png">
 <link rel="stylesheet" href="/assets/css/estilo.css">
 {extra_head}
 <script type="application/ld+json">{json.dumps(sch, ensure_ascii=False)}</script>
