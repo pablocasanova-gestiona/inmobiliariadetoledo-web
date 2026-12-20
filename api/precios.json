@@ -1,0 +1,262 @@
+{
+ "fuente": "Informe de precios de idealista, noviembre 2026",
+ "zonas": {
+  "toledo": {
+   "venta": 2191,
+   "alquiler": 11.1,
+   "nombre": "Toledo"
+  },
+  "toledo/casco-historico": {
+   "venta": 2342,
+   "alquiler": null,
+   "nombre": "Casco Histórico"
+  },
+  "toledo/antequeruela-y-covachuelas": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Antequeruela y Covachuelas"
+  },
+  "toledo/avda-europa-san-anton": {
+   "venta": 2492,
+   "alquiler": null,
+   "nombre": "Avda. Europa - San Antón"
+  },
+  "toledo/azucaica": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Azucaica"
+  },
+  "toledo/buenavista-valparaiso-la-legua": {
+   "venta": 2273,
+   "alquiler": null,
+   "nombre": "Buenavista - Valparaíso - La Legua"
+  },
+  "toledo/el-beato": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "El Beato"
+  },
+  "toledo/la-reconquista": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "La Reconquista"
+  },
+  "toledo/los-cigarrales-la-bastida": {
+   "venta": 2200,
+   "alquiler": null,
+   "nombre": "Los Cigarrales - La Bastida"
+  },
+  "toledo/palomarejos": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Palomarejos"
+  },
+  "toledo/santa-barbara": {
+   "venta": 2063,
+   "alquiler": null,
+   "nombre": "Santa Bárbara"
+  },
+  "toledo/santa-teresa-vista-hermosa": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Santa Teresa - Vista Hermosa"
+  },
+  "toledo/sta-ma-de-benquerencia": {
+   "venta": 1926,
+   "alquiler": null,
+   "nombre": "Santa María de Benquerencia (Polígono)"
+  },
+  "bargas": {
+   "venta": 1426,
+   "alquiler": null,
+   "nombre": "Bargas",
+   "catastro": "BARGAS"
+  },
+  "olias-del-rey": {
+   "venta": 1451,
+   "alquiler": null,
+   "nombre": "Olías del Rey",
+   "catastro": "OLÍAS DEL REY"
+  },
+  "arges": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Argés",
+   "catastro": "ARGÉS"
+  },
+  "cobisa": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Cobisa",
+   "catastro": "COBISA"
+  },
+  "burguillos-de-toledo": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Burguillos de Toledo",
+   "catastro": "BURGUILLOS DE TOLEDO"
+  },
+  "nambroca": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Nambroca",
+   "catastro": "NAMBROCA"
+  },
+  "layos": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Layos",
+   "catastro": "LAYOS"
+  },
+  "magan": {
+   "venta": 1421,
+   "alquiler": null,
+   "nombre": "Magán",
+   "catastro": "MAGÁN"
+  },
+  "mocejon": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Mocejón",
+   "catastro": "MOCEJÓN"
+  },
+  "guadamur": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Guadamur",
+   "catastro": "GUADAMUR"
+  },
+  "polan": {
+   "venta": 826,
+   "alquiler": null,
+   "nombre": "Polán",
+   "catastro": "POLÁN"
+  },
+  "almonacid-de-toledo": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Almonacid de Toledo",
+   "catastro": "ALMONACID DE TOLEDO"
+  },
+  "villaluenga-de-la-sagra": {
+   "venta": 1112,
+   "alquiler": null,
+   "nombre": "Villaluenga de la Sagra",
+   "catastro": "VILLALUENGA DE LA SAGRA"
+  },
+  "villaseca-de-la-sagra": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Villaseca de la Sagra",
+   "catastro": "VILLASECA DE LA SAGRA"
+  },
+  "yuncler": {
+   "venta": 1458,
+   "alquiler": null,
+   "nombre": "Yuncler",
+   "catastro": "YUNCLER"
+  },
+  "cabanas-de-la-sagra": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Cabañas de la Sagra",
+   "catastro": "CABAÑAS DE LA SAGRA"
+  },
+  "yunclillos": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Yunclillos",
+   "catastro": "YUNCLILLOS"
+  },
+  "recas": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Recas",
+   "catastro": "RECAS"
+  },
+  "numancia-de-la-sagra": {
+   "venta": 1291,
+   "alquiler": null,
+   "nombre": "Numancia de la Sagra",
+   "catastro": "NUMANCIA DE LA SAGRA"
+  },
+  "pantoja": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Pantoja",
+   "catastro": "PANTOJA"
+  },
+  "alameda-de-la-sagra": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Alameda de la Sagra",
+   "catastro": "ALAMEDA DE LA SAGRA"
+  },
+  "anover-de-tajo": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Añover de Tajo",
+   "catastro": "AÑOVER DE TAJO"
+  },
+  "lominchar": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Lominchar",
+   "catastro": "LOMINCHAR"
+  },
+  "yuncos": {
+   "venta": 1666,
+   "alquiler": null,
+   "nombre": "Yuncos",
+   "catastro": "YUNCOS"
+  },
+  "cedillo-del-condado": {
+   "venta": 1727,
+   "alquiler": null,
+   "nombre": "Cedillo del Condado",
+   "catastro": "CEDILLO DEL CONDADO"
+  },
+  "el-viso-de-san-juan": {
+   "venta": 1529,
+   "alquiler": null,
+   "nombre": "El Viso de San Juan",
+   "catastro": "EL VISO DE SAN JUAN"
+  },
+  "illescas": {
+   "venta": 1880,
+   "alquiler": 11.2,
+   "nombre": "Illescas",
+   "catastro": "ILLESCAS"
+  },
+  "ugena": {
+   "venta": 1579,
+   "alquiler": null,
+   "nombre": "Ugena",
+   "catastro": "UGENA"
+  },
+  "yeles": {
+   "venta": 1883,
+   "alquiler": null,
+   "nombre": "Yeles",
+   "catastro": "YELES"
+  },
+  "esquivias": {
+   "venta": null,
+   "alquiler": null,
+   "nombre": "Esquivias",
+   "catastro": "ESQUIVIAS"
+  },
+  "carranque": {
+   "venta": 1871,
+   "alquiler": null,
+   "nombre": "Carranque",
+   "catastro": "CARRANQUE"
+  },
+  "sesena": {
+   "venta": 1586,
+   "alquiler": 10.2,
+   "nombre": "Seseña",
+   "catastro": "SESEÑA"
+  }
+ }
+}

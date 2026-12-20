@@ -1,0 +1,31 @@
+Options -Indexes
+ErrorDocument 404 /404.html
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+# HTTPS y www obligatorios (solo cuando el dominio ya apunte a este servidor)
+RewriteCond %{HTTP_HOST} ^inmobiliariadetoledo\.com$ [NC]
+RewriteRule ^ https://www.inmobiliariadetoledo.com%{REQUEST_URI} [L,R=301]
+RewriteCond %{HTTPS} off
+RewriteCond %{HTTP_HOST} ^www\.inmobiliariadetoledo\.com$ [NC]
+RewriteRule ^ https://www.inmobiliariadetoledo.com%{REQUEST_URI} [L,R=301]
+# Nada de ficheros internos de la API
+RewriteRule ^api/_ - [F,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+Header always set X-Content-Type-Options "nosniff"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set X-Frame-Options "SAMEORIGIN"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+<FilesMatch "\.(css|js|svg|png|jpg|jpeg|webp|woff2)$">
+Header set Cache-Control "public, max-age=31536000"
+</FilesMatch>
+<FilesMatch "\.(html|json)$">
+Header set Cache-Control "public, max-age=600"
+</FilesMatch>
+</IfModule>
+
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml text/plain application/xml
+</IfModule>
