@@ -3,7 +3,7 @@
 
 DOMINIO = "https://www.inmobiliariadetoledo.com"
 MARCA = "Inmobiliaria de Toledo"
-RAZON_SOCIAL = "ASSYSS Inmobiliarias de Toledo, S.L."
+RAZON_SOCIAL = "IWEI, S.L."  # titular de la web (decisión de Pablo, 21/12/2026)
 CIF = ""  # pendiente de Pablo
 DIRECCION = "C/ Aljibillo, 1"
 CP = "45002"
