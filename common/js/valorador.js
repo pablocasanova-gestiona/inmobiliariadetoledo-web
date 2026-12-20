@@ -1,5 +1,6 @@
 // Valorador: dirección -> Catastro -> características -> datos -> precio.
 (function () {
+  var BASE = (location.pathname.match(/^\/plesk-site-preview\/[^/]+\/https?\/[^/]+/) || [''])[0];
   var $ = function (s) { return document.querySelector(s); };
   var estado = { zona: '', inmueble: null };
   var pasos = document.querySelectorAll('.pasos-v li');
@@ -12,7 +13,7 @@
   }
   function aviso(form, texto, tipo) { var m = form.querySelector('.form-msg'); m.textContent = texto || ''; m.className = 'form-msg ' + (tipo || ''); }
   async function api(params) {
-    var r = await fetch('/api/catastro.php?' + new URLSearchParams(params));
+    var r = await fetch(BASE + '/api/catastro.php?' + new URLSearchParams(params));
     var j = await r.json();
     if (!r.ok || j.error) throw new Error(j.error || 'Catastro no responde');
     return j;
@@ -24,7 +25,7 @@
     return '';
   }
 
-  fetch('/api/precios.json').then(function (r) { return r.json(); }).then(function (j) { precios = j; prellenar(); });
+  fetch(BASE + '/api/precios.json').then(function (r) { return r.json(); }).then(function (j) { precios = j; prellenar(); });
 
   function prellenar() {
     var z = new URLSearchParams(location.search).get('zona');
@@ -127,7 +128,7 @@
     var cuerpo = { contacto: d, vivienda: c, zona: estado.zona, catastro: estado.inmueble, pagina: location.pathname + location.search };
     var btn = f.querySelector('button'); btn.disabled = true; aviso(f, 'Calculando…');
     try {
-      var r = await fetch('/api/valorar.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+      var r = await fetch(BASE + '/api/valorar.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
       var j = await r.json();
       if (!r.ok || !j.ok) throw new Error(j.error || 'error');
       resultado(j, d);

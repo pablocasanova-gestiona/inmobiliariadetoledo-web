@@ -1,5 +1,6 @@
 // Formularios de avisos y contacto: envían a /api/ y muestran el resultado.
 (function () {
+  var BASE = (location.pathname.match(/^\/plesk-site-preview\/[^/]+\/https?\/[^/]+/) || [''])[0];
   function tel(v) { return (v || '').replace(/[^\d+]/g, ''); }
   document.querySelectorAll('form[data-api]').forEach(function (form) {
     form.addEventListener('submit', async function (ev) {
@@ -12,7 +13,7 @@
       datos.pagina = location.pathname;
       var btn = form.querySelector('button'); btn.disabled = true;
       try {
-        var r = await fetch('/api/' + form.dataset.api + '.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+        var r = await fetch(BASE + '/api/' + form.dataset.api + '.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
         var j = await r.json();
         if (!r.ok || !j.ok) throw new Error(j.error || 'error');
         msg.textContent = form.dataset.api === 'aviso' ? '¡Hecho! Te avisaremos en cuanto entre algo que encaje.' : '¡Recibido! Te contestamos enseguida.';

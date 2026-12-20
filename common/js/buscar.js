@@ -1,5 +1,6 @@
 // Buscador con los filtros de Idealista sobre /assets/inmuebles.json
 (function () {
+  var BASE = (location.pathname.match(/^\/plesk-site-preview\/[^/]+\/https?\/[^/]+/) || [''])[0];
   var form = document.getElementById('filtros');
   var res = document.getElementById('resultados');
   var total = document.getElementById('b-total');
@@ -74,5 +75,5 @@
   }
   form.addEventListener('change', filtrar);
   form.addEventListener('input', function (e) { if (e.target.inputMode === 'numeric') filtrar(); });
-  fetch('/assets/inmuebles.json').then(function (r) { return r.json(); }).then(function (d) { datos = d; filtrar(); });
+  fetch(BASE + '/assets/inmuebles.json').then(function (r) { return r.json(); }).then(function (d) { datos = d; filtrar(); });
 })();
