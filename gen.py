@@ -16,6 +16,7 @@ from datetime import date
 
 import config as C
 import zonas as Z
+import textos as T
 
 MODO = sys.argv[1] if len(sys.argv) > 1 else "prod"
 OUT = "out-prod" if MODO == "prod" else "out-preview"
@@ -158,6 +159,7 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
       <p class="pie-tit">Propietarios</p>
       <a href="/valora-tu-vivienda/">Valora tu vivienda</a>
       <a href="/vender/">Vender con nosotros</a>
+      <a href="/guias/">Guías</a>
       <a href="/contacto/">Contacto</a>
       <a href="/aviso-legal/">Aviso legal</a>
       <a href="/privacidad/">Privacidad</a>
@@ -265,6 +267,57 @@ def cta_valorar(zona_nombre, zona_param):
 </section>"""
 
 
+
+def parrafos(lista):
+    return "".join(f"<p>{e(x)}</p>" for x in lista)
+
+
+def comparar(venta, nombre):
+    """Frase calculada con los datos del informe (sin inventar nada)."""
+    if not venta or nombre.startswith("Toledo"):
+        return ""
+    dif = round((venta - Z.TOLEDO_VENTA) * 100 / Z.TOLEDO_VENTA)
+    if dif < 0:
+        return (f"Comprar en {nombre} sale de media un {-dif} % más barato por metro que en Toledo capital "
+                f"({m2(venta)} €/m² frente a {m2(Z.TOLEDO_VENTA)} €/m²). Con el mismo presupuesto se consigue bastante más vivienda.")
+    return (f"El metro en {nombre} está de media un {dif} % por encima de Toledo capital "
+            f"({m2(venta)} €/m² frente a {m2(Z.TOLEDO_VENTA)} €/m²).")
+
+
+def ejemplo(venta, nombre):
+    """Ejemplo de cálculo con el precio medio: 90 m² y 120 m²."""
+    if not venta:
+        return ""
+    return (f"Como referencia, con el precio medio de {nombre}, un piso de 90 m² construidos rondaría los {euros(round(90*venta/1000)*1000)} "
+            f"y una vivienda de 120 m² los {euros(round(120*venta/1000)*1000)}, antes de ajustar por estado, planta, garaje o terraza.")
+
+
+def cercanas(slug_actual, op="venta"):
+    """Enlaces internos a zonas cercanas (SEO): mismos alrededores ordenados por distancia."""
+    otros = [m for m in Z.MUNICIPIOS if m[0] != slug_actual][:10]
+    return ('<section class="seccion"><h2>Otras zonas cerca</h2><div class="chips">'
+            + f'<a class="chip" href="/{op}-viviendas/toledo/">Toledo capital</a>'
+            + "".join(f'<a class="chip" href="/{op}-viviendas/{m[0]}/">{e(m[1])}</a>' for m in otros) + "</div></section>")
+
+
+def texto_zona(slug, es_distrito):
+    if es_distrito:
+        return T.DISTRITOS_TXT.get(slug, [])
+    t = T.MUNICIPIOS_TXT.get(slug)
+    return [t] if t else []
+
+
+def consejos_compra(nombre, op):
+    if op == "venta":
+        return [f"Antes de comprar en {nombre}, pide la nota simple para ver quién es el dueño y si hay cargas, comprueba en Catastro que "
+                "los metros y el uso coinciden con el anuncio y pregunta a la comunidad por derramas aprobadas.",
+                "Si es tu primera vivienda habitual y no supera los 240.000 €, en Castilla-La Mancha puedes tener derecho a un ITP reducido "
+                "del 6 % (o del 3 % si tienes menos de 36 años y cumples los requisitos) en lugar del 9 % general. "
+                '<a href="/guias/comprar-casa-en-toledo/">Lee la guía de compra</a>.']
+    return [f"Para alquilar en {nombre} ten preparada tu documentación de ingresos: los propietarios eligen al inquilino que antes demuestra solvencia.",
+            "Revisa el certificado energético, haz fotos del estado de la vivienda el día de la entrada y no pagues nada sin contrato firmado. "
+            '<a href="/guias/alquilar-piso-en-toledo/">Lee la guía de alquiler</a>.']
+
 # ------------------------------------------------------------------ páginas
 def p_inicio():
     distritos = "".join(f'<a class="chip" href="/venta-viviendas/toledo/{d[0]}/">{e(d[1])}</a>' for d in Z.DISTRITOS)
@@ -322,6 +375,14 @@ def p_inicio():
   </ol>
   <a class="btn" href="/vender/">Cómo vendemos</a>
 </section>
+<section class="seccion texto">
+<h2>Inmobiliaria en Toledo capital y alrededores</h2>
+{parrafos(T.TOLEDO)}
+<h2>Precio de la vivienda en Toledo y su área</h2>
+<p>El precio medio de oferta en Toledo capital es de {m2(Z.TOLEDO_VENTA)} €/m² ({Z.FECHA_PRECIOS}). Por barrios, va de {m2(min(d[2] for d in Z.DISTRITOS if d[2]))} €/m² en Santa María de Benquerencia a {m2(max(d[2] for d in Z.DISTRITOS if d[2]))} €/m² en Avenida de Europa - San Antón. En los pueblos de alrededor, Illescas, Yeles y Carranque superan los 1.850 €/m², mientras que en Bargas u Olías del Rey ronda los 1.450 €/m².</p>
+<p>Por eso cada vez más familias de Toledo miran a Bargas, Olías, Argés, Cobisa o Burguillos, y quienes trabajan en Madrid se fijan en el eje de la A-42: Yuncos, Illescas, Ugena o Seseña.</p>
+<p><a href="/zonas/">Ver todas las zonas y precios</a> · <a href="/guias/">Guías para comprar, vender y alquilar</a></p>
+</section>
 {f_html}
 """
     pagina("/", "Inmobiliaria en Toledo · Casas y pisos en venta y alquiler | Inmobiliaria de Toledo",
@@ -329,7 +390,7 @@ def p_inicio():
            cuerpo, schemas=[f_sch], prioridad="1.0")
 
 
-def p_zona_venta_alquiler(op, nombre, ruta, venta, alquiler, filtro, migas, busquedas, zona_param, comarca=None):
+def p_zona_venta_alquiler(op, nombre, ruta, venta, alquiler, filtro, migas, busquedas, zona_param, comarca=None, slug=None, es_distrito=False):
     op_txt = "en venta" if op == "venta" else "en alquiler"
     verbo = "Comprar" if op == "venta" else "Alquilar"
     otra = "alquiler" if op == "venta" else "venta"
@@ -354,14 +415,23 @@ def p_zona_venta_alquiler(op, nombre, ruta, venta, alquiler, filtro, migas, busq
 {lista_inmuebles(filtro, nombre, op)}
 <p><a href="{otra_ruta}">Ver también {('alquiler' if op=='venta' else 'venta')} en {e(nombre)}</a></p>
 </section>
+<section class="seccion texto">
+<h2>{'Vivir' if op=='venta' else 'Alquilar'} en {e(nombre)}</h2>
+{parrafos(texto_zona(slug, es_distrito) if slug else T.TOLEDO)}
+{('<p>' + e(comparar(venta, nombre)) + '</p>') if op=='venta' and comparar(venta, nombre) else ''}
+{('<p>' + e(ejemplo(venta, nombre)) + '</p>') if op=='venta' and ejemplo(venta, nombre) else ''}
+<h2>Consejos para {('comprar' if op=='venta' else 'alquilar')} en {e(nombre)}</h2>
+{''.join('<p>' + c + '</p>' for c in consejos_compra(nombre, op))}
+</section>
 {cta_valorar(nombre, zona_param)}
+{cercanas(slug or '', op)}
 """
     titulo = f"Casas y pisos {op_txt} en {nombre} | Inmobiliaria de Toledo"
     desc = f"Pisos, casas y chalets {op_txt} en {nombre}.{precio_txt} Avisos de nuevos inmuebles y valoración gratis de tu vivienda."
     pagina(ruta, titulo, desc, cuerpo, migas=migas, prioridad="0.8")
 
 
-def p_valorar_zona(nombre, ruta, venta, alquiler, migas, zona_param):
+def p_valorar_zona(nombre, ruta, venta, alquiler, migas, zona_param, slug=None, es_distrito=False):
     f_html, f_sch = faq([
         (f"¿Cuánto vale mi casa en {nombre}?",
          (f"El precio medio de oferta en {nombre} es de {m2(venta)} €/m² ({Z.FECHA_PRECIOS}). Multiplicado por los metros construidos de tu vivienda en Catastro da una primera cifra; luego se ajusta por estado, planta, ascensor, garaje y terraza."
@@ -375,6 +445,15 @@ def p_valorar_zona(nombre, ruta, venta, alquiler, migas, zona_param):
 <p class="entradilla">Calcula el precio de tu piso o casa en {e(nombre)} en un minuto, con los datos de Catastro. Gratis y sin compromiso.</p>
 {bloque_precio(nombre, venta, alquiler)}
 <a class="btn btn-grande" href="/valora-tu-vivienda/?zona={e(zona_param)}">Empezar la valoración</a>
+</section>
+<section class="seccion texto">
+<h2>El mercado de vivienda en {e(nombre)}</h2>
+{parrafos(texto_zona(slug, es_distrito) if slug else T.TOLEDO)}
+{('<p>' + e(ejemplo(venta, nombre)) + '</p>') if ejemplo(venta, nombre) else ''}
+<h2>Cómo calculamos lo que vale tu casa en {e(nombre)}</h2>
+<p>Primero buscamos tu vivienda en Catastro para tener los metros construidos reales y el año de construcción. Después aplicamos el precio medio por metro de la zona y lo ajustamos por lo que de verdad mueve el precio: estado, planta y ascensor, garaje, terraza, piscina y si es exterior.</p>
+<p>Si quieres vender, el siguiente paso es el informe con más de 10 testigos: viviendas parecidas a la tuya, cerca y recientes, con sus metros y precios. Es lo que te permite salir al mercado con un precio que se vende y defenderlo ante cualquier comprador.</p>
+<p><a href="/guias/cuanto-vale-mi-casa/">Cómo se calcula el precio de una vivienda</a> · <a href="/guias/vender-casa-en-toledo/">Guía para vender</a></p>
 </section>
 {f_html}
 """
@@ -396,6 +475,14 @@ def p_hub_zona(m):
 <a class="caja" href="/alquiler-viviendas/{slug}/"><h2>Alquilar en {e(nombre)}</h2><p>Viviendas en alquiler.</p></a>
 <a class="caja caja-roja" href="/valorar-vivienda/{slug}/"><h2>Vender en {e(nombre)}</h2><p>¿Cuánto vale tu casa? Te lo decimos gratis.</p></a>
 </section>
+<section class="seccion texto">
+<h2>Comprar, vender y alquilar en {e(nombre)}</h2>
+{parrafos(texto_zona(slug, False))}
+{('<p>' + e(comparar(venta, nombre)) + '</p>') if comparar(venta, nombre) else ''}
+<p>Desde nuestra oficina de Toledo llevamos {e(nombre)} y el resto de {e(comarca)}: valoramos tu vivienda con datos de Catastro y testigos de la zona, la publicamos en los principales portales y en nuestras campañas, y la cruzamos con los compradores que ya nos han pedido aviso en {e(nombre)}.</p>
+{('<p class="nota">Lo que más se busca en ' + e(nombre) + ': ' + ', '.join('«' + e(b) + '»' for b in busq) + '.</p>') if busq else ''}
+</section>
+{cercanas(slug)}
 """
     pagina(f"/zona/{slug}/", f"Inmobiliaria en {nombre} (Toledo) · Comprar, vender y alquilar | Inmobiliaria de Toledo",
            f"Inmobiliaria en {nombre}: casas y pisos en venta y alquiler y valoración gratis de tu vivienda." + (f" Precio medio {m2(venta)} €/m²." if venta else ""),
@@ -625,6 +712,25 @@ def p_legales():
            f'<section class="cab-zona legal"><h1>Política de cookies</h1><p>Esta web no usa cookies de publicidad ni de análisis. Solo usa almacenamiento técnico imprescindible para que funcionen los formularios.</p></section>', indexar=False)
 
 
+def p_guias():
+    lista = ""
+    for slug, tit, desc, secciones in T.GUIAS:
+        cuerpo = f'<article class="cab-zona texto"><h1>{e(tit)}</h1><p class="entradilla">{e(desc)}</p>'
+        for h, ps in secciones:
+            cuerpo += f"<h2>{e(h)}</h2>" + "".join(f"<p>{e(x)}</p>" for x in ps)
+        cuerpo += '<p class="fuente">Información general, no sustituye al asesoramiento fiscal o legal de tu caso.</p></article>'
+        cuerpo += cta_valorar("Toledo", "toledo")
+        pagina(f"/guias/{slug}/", f"{tit} | Inmobiliaria de Toledo", desc, cuerpo,
+               migas=[("Inicio", "/"), ("Guías", "/guias/"), (tit, f"/guias/{slug}/")], prioridad="0.7",
+               schemas=[{"@context": "https://schema.org", "@type": "Article", "headline": tit, "description": desc,
+                         "author": {"@type": "Organization", "name": C.MARCA}, "datePublished": HOY}])
+        lista += f'<li><a href="/guias/{slug}/">{e(tit)}</a> — {e(desc)}</li>'
+    pagina("/guias/", "Guías para comprar, vender y alquilar en Toledo | Inmobiliaria de Toledo",
+           "Guías prácticas para vender tu casa, comprar vivienda, alquilar y saber cuánto vale tu piso en Toledo.",
+           f'<section class="cab-zona texto"><h1>Guías para comprar, vender y alquilar en Toledo</h1><ul>{lista}</ul></section>',
+           migas=[("Inicio", "/"), ("Guías", "/guias/")], prioridad="0.7")
+
+
 # ------------------------------------------------------------------- main
 def main():
     if os.path.exists(OUT):
@@ -649,6 +755,7 @@ def main():
     p_contacto()
     p_zonas()
     p_legales()
+    p_guias()
 
     # Toledo capital
     tol_migas = lambda op, extra=None: [("Inicio", "/"), (("Venta" if op == "venta" else "Alquiler") + " en Toledo", f"/{op}-viviendas/toledo/")] + (extra or [])
@@ -659,12 +766,12 @@ def main():
         for d in Z.DISTRITOS:
             p_zona_venta_alquiler(op, f"{d[1]} (Toledo)", f"/{op}-viviendas/toledo/{d[0]}/", d[2], None,
                                   lambda i, op=op, d=d: i["operacion"] == op and i.get("zona") == d[0],
-                                  tol_migas(op, [(d[1], f"/{op}-viviendas/toledo/{d[0]}/")]), d[3], "toledo/" + d[0])
+                                  tol_migas(op, [(d[1], f"/{op}-viviendas/toledo/{d[0]}/")]), d[3], "toledo/" + d[0], slug=d[0], es_distrito=True)
     p_valorar_zona("Toledo", "/valorar-vivienda/toledo/", Z.TOLEDO_VENTA, Z.TOLEDO_ALQUILER,
                    [("Inicio", "/"), ("Valorar en Toledo", "/valorar-vivienda/toledo/")], "toledo")
     for d in Z.DISTRITOS:
         p_valorar_zona(f"{d[1]} (Toledo)", f"/valorar-vivienda/toledo/{d[0]}/", d[2], None,
-                       [("Inicio", "/"), ("Valorar en Toledo", "/valorar-vivienda/toledo/"), (d[1], f"/valorar-vivienda/toledo/{d[0]}/")], "toledo/" + d[0])
+                       [("Inicio", "/"), ("Valorar en Toledo", "/valorar-vivienda/toledo/"), (d[1], f"/valorar-vivienda/toledo/{d[0]}/")], "toledo/" + d[0], slug=d[0], es_distrito=True)
 
     # Municipios
     for m in Z.MUNICIPIOS:
@@ -674,9 +781,9 @@ def main():
             p_zona_venta_alquiler(op, nombre, f"/{op}-viviendas/{slug}/", venta, alquiler,
                                   lambda i, op=op, nombre=nombre: i["operacion"] == op and i["municipio"] == nombre,
                                   [("Inicio", "/"), (nombre, f"/zona/{slug}/"), ("Venta" if op == "venta" else "Alquiler", f"/{op}-viviendas/{slug}/")],
-                                  busq, slug, comarca)
+                                  busq, slug, comarca, slug=slug)
         p_valorar_zona(nombre, f"/valorar-vivienda/{slug}/", venta, alquiler,
-                       [("Inicio", "/"), (nombre, f"/zona/{slug}/"), ("Valorar", f"/valorar-vivienda/{slug}/")], slug)
+                       [("Inicio", "/"), (nombre, f"/zona/{slug}/"), ("Valorar", f"/valorar-vivienda/{slug}/")], slug, slug=slug)
 
     # Fichas
     for i in INMUEBLES:
