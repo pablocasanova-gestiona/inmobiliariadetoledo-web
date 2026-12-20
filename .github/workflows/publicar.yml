@@ -1,0 +1,33 @@
+# Cada push a main genera la web (python3 gen.py prod) y deja el resultado en la rama 'publicado'.
+# Plesk (Git, despliegue automático) vuelca esa rama en httpdocs de inmobiliariadetoledo.com.
+name: Publicar web
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generar la web
+        run: python3 gen.py prod
+      - name: Comprobar PHP
+        run: for f in out-prod/api/*.php; do php -l "$f"; done
+      - name: Dejar la web generada en la rama 'publicado'
+        run: |
+          cd out-prod
+          git init -q -b publicado
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Web generada desde ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" publicado

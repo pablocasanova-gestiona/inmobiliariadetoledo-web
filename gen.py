@@ -1,0 +1,705 @@
+# -*- coding: utf-8 -*-
+"""Generador de la web de Inmobiliaria de Toledo.
+
+Uso:  python3 gen.py prod      -> out-prod/   (para publicar)
+      python3 gen.py preview   -> out-preview/ (enlaces relativos para ver en local)
+
+Genera páginas estáticas para SEO (una por zona, operación y tipo con inmuebles)
+y copia la API en PHP (Catastro, valoración, avisos y contactos).
+"""
+import html
+import json
+import os
+import shutil
+import sys
+from datetime import date
+
+import config as C
+import zonas as Z
+
+MODO = sys.argv[1] if len(sys.argv) > 1 else "prod"
+OUT = "out-prod" if MODO == "prod" else "out-preview"
+BASE = C.DOMINIO
+HOY = date.today().isoformat()
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+
+PAGINAS = []  # (ruta, prioridad) para el sitemap
+
+
+def e(t):
+    return html.escape(str(t), quote=True)
+
+
+def euros(n):
+    return f"{n:,.0f}".replace(",", ".") + " €"
+
+
+def m2(n):
+    s = f"{n:,.0f}".replace(",", ".") if isinstance(n, int) or float(n).is_integer() else f"{n:.1f}".replace(".", ",")
+    return s
+
+
+def cargar_inmuebles():
+    ruta = os.path.join(RAIZ, "datos", "inmuebles.json")
+    if not os.path.exists(ruta):
+        return []
+    with open(ruta, encoding="utf-8") as f:
+        datos = json.load(f)
+    return [i for i in datos if i.get("publicado", True)]
+
+
+INMUEBLES = cargar_inmuebles()
+
+
+# ---------------------------------------------------------------- plantilla
+def cabecera_marca():
+    if C.LOGO:
+        return f'<img src="/assets/img/logo.png" alt="{e(C.MARCA)}" width="180" height="48">'
+    return f'<span class="marca-texto"><b>Inmobiliaria</b> de Toledo</span>'
+
+
+def contacto_rapido():
+    partes = []
+    if C.TELEFONO:
+        partes.append(f'<a class="btn-sec" href="tel:+34{C.TELEFONO}">Llamar</a>')
+    if C.WHATSAPP:
+        partes.append(f'<a class="btn-wa" href="https://wa.me/{C.WHATSAPP}" rel="nofollow">WhatsApp</a>')
+    return "".join(partes)
+
+
+def schema_agencia():
+    d = {
+        "@context": "https://schema.org",
+        "@type": "RealEstateAgent",
+        "name": C.MARCA,
+        "url": BASE + "/",
+        "email": C.EMAIL,
+        "address": {"@type": "PostalAddress", "streetAddress": C.DIRECCION, "postalCode": C.CP,
+                    "addressLocality": C.CIUDAD, "addressRegion": C.PROVINCIA, "addressCountry": "ES"},
+        "areaServed": ["Toledo"] + [m[1] for m in Z.MUNICIPIOS],
+    }
+    if C.TELEFONO:
+        d["telephone"] = "+34" + C.TELEFONO
+    if C.LOGO:
+        d["logo"] = BASE + "/assets/img/logo.png"
+    return d
+
+
+def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prioridad="0.6",
+           indexar=True, extra_head=""):
+    """ruta: '/venta-viviendas/bargas/' ; escribe OUT/ruta/index.html"""
+    canon = BASE + ruta
+    sch = [schema_agencia()] + (schemas or [])
+    if migas:
+        sch.append({"@context": "https://schema.org", "@type": "BreadcrumbList",
+                    "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": n, "item": BASE + u}
+                                        for i, (n, u) in enumerate(migas)]})
+    migas_html = ""
+    if migas:
+        migas_html = '<nav class="migas" aria-label="Estás en">' + " › ".join(
+            f'<a href="{u}">{e(n)}</a>' if i < len(migas) - 1 else f"<span>{e(n)}</span>"
+            for i, (n, u) in enumerate(migas)) + "</nav>"
+    robots = "index,follow" if indexar else "noindex,follow"
+    doc = f"""<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{e(titulo)}</title>
+<meta name="description" content="{e(descripcion)}">
+<meta name="robots" content="{robots}">
+<link rel="canonical" href="{canon}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_ES">
+<meta property="og:site_name" content="{e(C.MARCA)}">
+<meta property="og:title" content="{e(titulo)}">
+<meta property="og:description" content="{e(descripcion)}">
+<meta property="og:url" content="{canon}">
+<meta name="theme-color" content="{C.ROJO}">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/css/estilo.css">
+{extra_head}
+<script type="application/ld+json">{json.dumps(sch, ensure_ascii=False)}</script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="cab">
+  <div class="cab-in">
+    <a class="marca" href="/" aria-label="{e(C.MARCA)}, inicio">{cabecera_marca()}</a>
+    <nav class="menu" aria-label="Principal">
+      <a href="/buscar/?op=venta">Comprar</a>
+      <a href="/buscar/?op=alquiler">Alquilar</a>
+      <a href="/vender/">Vender</a>
+      <a href="/zonas/">Zonas</a>
+      <a class="menu-cta" href="/valora-tu-vivienda/">Valora tu vivienda gratis</a>
+    </nav>
+  </div>
+</header>
+<main id="contenido">
+{migas_html}
+{cuerpo}
+</main>
+<footer class="pie">
+  <div class="pie-in">
+    <div>
+      <p class="pie-marca">{e(C.MARCA)}</p>
+      <p>{e(C.DIRECCION)}, {e(C.CP)} {e(C.CIUDAD)}<br><a href="mailto:{C.EMAIL}">{C.EMAIL}</a>{('<br><a href="tel:+34' + C.TELEFONO + '">' + C.TELEFONO + '</a>') if C.TELEFONO else ''}</p>
+    </div>
+    <div>
+      <p class="pie-tit">Toledo capital</p>
+      {''.join(f'<a href="/venta-viviendas/toledo/{d[0]}/">{e(d[1])}</a>' for d in Z.DISTRITOS[:6])}
+    </div>
+    <div>
+      <p class="pie-tit">Alrededores</p>
+      {''.join(f'<a href="/zona/{m[0]}/">{e(m[1])}</a>' for m in Z.MUNICIPIOS[:8])}
+      <a href="/zonas/">Todas las zonas</a>
+    </div>
+    <div>
+      <p class="pie-tit">Propietarios</p>
+      <a href="/valora-tu-vivienda/">Valora tu vivienda</a>
+      <a href="/vender/">Vender con nosotros</a>
+      <a href="/contacto/">Contacto</a>
+      <a href="/aviso-legal/">Aviso legal</a>
+      <a href="/privacidad/">Privacidad</a>
+      <a href="/cookies/">Cookies</a>
+    </div>
+  </div>
+  <p class="pie-legal">© {date.today().year} {e(C.RAZON_SOCIAL)}</p>
+</footer>
+<nav class="barra-movil" aria-label="Accesos rápidos">
+  <a href="/buscar/">Buscar</a>
+  <a href="/valora-tu-vivienda/" class="bm-cta">Valorar gratis</a>
+  {('<a href="https://wa.me/' + C.WHATSAPP + '" rel="nofollow">WhatsApp</a>') if C.WHATSAPP else '<a href="/contacto/">Contacto</a>'}
+</nav>
+<script src="/assets/js/web.js" defer></script>
+</body>
+</html>
+"""
+    if MODO == "preview":
+        doc = relativizar(doc, ruta)
+    destino = os.path.join(OUT, ruta.strip("/"), "index.html") if ruta != "/" else os.path.join(OUT, "index.html")
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    with open(destino, "w", encoding="utf-8") as f:
+        f.write(doc)
+    if indexar:
+        PAGINAS.append((ruta, prioridad))
+
+
+def relativizar(doc, ruta):
+    profundidad = len([p for p in ruta.strip("/").split("/") if p])
+    pre = "../" * profundidad or "./"
+    doc = doc.replace('href="/', f'href="{pre}').replace('src="/', f'src="{pre}')
+    return doc
+
+
+# ------------------------------------------------------------- componentes
+def bloque_precio(nombre, venta, alquiler):
+    if not venta and not alquiler:
+        return f"""<div class="dato-precio sin-dato"><p>Aún no hay un precio medio publicado para {e(nombre)}.
+Te damos el valor real de tu vivienda con <b>más de 10 testigos</b> (ventas comparables) en 24 horas.</p>
+<a class="btn" href="/valora-tu-vivienda/">Pedir valoración gratis</a></div>"""
+    filas = ""
+    if venta:
+        filas += f'<div><span class="dp-num">{m2(venta)} €/m²</span><span class="dp-txt">precio medio de venta</span></div>'
+    if alquiler:
+        filas += f'<div><span class="dp-num">{m2(alquiler)} €/m²</span><span class="dp-txt">alquiler al mes</span></div>'
+    return f"""<div class="dato-precio">{filas}
+<p class="fuente">Fuente: {e(Z.FUENTE_PRECIOS)} (precio de oferta por m² construido).</p></div>"""
+
+
+def tarjeta(i):
+    foto = (i.get("fotos") or [None])[0]
+    img = f'<img src="{e(foto)}" alt="{e(i["titulo"])}" loading="lazy" width="400" height="300">' if foto else '<div class="sin-foto">Fotos próximamente</div>'
+    rasgos = []
+    if i.get("habitaciones") is not None:
+        rasgos.append(f'{i["habitaciones"]} hab.')
+    if i.get("m2_construidos"):
+        rasgos.append(f'{i["m2_construidos"]} m²')
+    if i.get("planta"):
+        rasgos.append(i["planta"])
+    if i.get("garaje") == "incluido":
+        rasgos.append("Garaje incluido")
+    rebaja = ""
+    if i.get("precio_anterior") and i["precio_anterior"] > i["precio"]:
+        pct = round((i["precio_anterior"] - i["precio"]) * 100 / i["precio_anterior"])
+        rebaja = f'<span class="rebaja">{euros(i["precio_anterior"])} · −{pct} %</span>'
+    sufijo = "/mes" if i["operacion"] == "alquiler" else ""
+    return f"""<article class="tarjeta"><a href="/inmueble/{e(i['ref'])}/">{img}
+<div class="t-in"><p class="t-precio">{euros(i['precio'])}{sufijo} {rebaja}</p>
+<h3>{e(i['titulo'])}</h3><p class="t-rasgos">{' · '.join(e(r) for r in rasgos)}</p></div></a></article>"""
+
+
+def lista_inmuebles(filtro, zona_nombre, op):
+    lista = [i for i in INMUEBLES if filtro(i)]
+    if lista:
+        return '<div class="rejilla">' + "".join(tarjeta(i) for i in lista) + "</div>"
+    verbo = "comprar" if op == "venta" else "alquilar"
+    return f"""<div class="vacio">
+<p><b>Ahora mismo no tenemos inmuebles publicados {('en venta' if op=='venta' else 'en alquiler')} en {e(zona_nombre)}.</b>
+Muchas viviendas las vendemos antes de anunciarlas: déjanos lo que buscas y te avisamos el primero.</p>
+<form class="form-aviso" data-api="aviso" novalidate>
+<input type="hidden" name="operacion" value="{op}"><input type="hidden" name="zona" value="{e(zona_nombre)}">
+<label>Nombre<input name="nombre" required autocomplete="name"></label>
+<label>Teléfono<input name="telefono" required inputmode="tel" autocomplete="tel"></label>
+<label>Email<input name="email" type="email" autocomplete="email"></label>
+<label>Presupuesto máximo<input name="presupuesto" inputmode="numeric" placeholder="p. ej. 200000"></label>
+<label class="check"><input type="checkbox" name="rgpd" required> Acepto la <a href="/privacidad/">política de privacidad</a> y que me llaméis o escribáis sobre inmuebles para {verbo}.</label>
+<button class="btn" type="submit">Avisadme</button><p class="form-msg" role="status"></p>
+</form></div>"""
+
+
+def faq(preguntas):
+    sch = {"@context": "https://schema.org", "@type": "FAQPage",
+           "mainEntity": [{"@type": "Question", "name": p, "acceptedAnswer": {"@type": "Answer", "text": r}}
+                          for p, r in preguntas]}
+    h = '<section class="faq"><h2>Preguntas frecuentes</h2>' + "".join(
+        f"<details><summary>{e(p)}</summary><p>{e(r)}</p></details>" for p, r in preguntas) + "</section>"
+    return h, sch
+
+
+def cta_valorar(zona_nombre, zona_param):
+    return f"""<section class="cta-valorar">
+<h2>¿Cuánto vale tu casa en {e(zona_nombre)}?</h2>
+<p>Pon la dirección y te decimos el precio al momento, con los datos de Catastro. Sin llamadas y gratis.</p>
+<a class="btn btn-grande" href="/valora-tu-vivienda/?zona={e(zona_param)}">Valorar mi vivienda gratis</a>
+</section>"""
+
+
+# ------------------------------------------------------------------ páginas
+def p_inicio():
+    distritos = "".join(f'<a class="chip" href="/venta-viviendas/toledo/{d[0]}/">{e(d[1])}</a>' for d in Z.DISTRITOS)
+    pueblos = "".join(f'<a class="chip" href="/zona/{m[0]}/">{e(m[1])}</a>' for m in Z.MUNICIPIOS)
+    opciones = '<option value="toledo">Toledo capital</option>' + "".join(
+        f'<option value="toledo/{d[0]}">Toledo · {e(d[1])}</option>' for d in Z.DISTRITOS) + "".join(
+        f'<option value="{m[0]}">{e(m[1])}</option>' for m in Z.MUNICIPIOS)
+    tipos = "".join(f'<option value="{t[0]}">{e(t[1])}</option>' for t in Z.TIPOS)
+    f_html, f_sch = faq([
+        ("¿Cuánto vale mi casa en Toledo?",
+         f"El precio medio de oferta en Toledo capital es de {m2(Z.TOLEDO_VENTA)} €/m² ({Z.FECHA_PRECIOS}), pero cambia mucho de un barrio a otro. Con nuestro valorador pones la dirección, cogemos los metros de Catastro y te damos un precio al momento."),
+        ("¿La valoración es gratis?", "Sí. La valoración online y el informe con más de 10 testigos (viviendas comparables) son gratis y sin compromiso."),
+        ("¿En qué zonas trabajáis?", "En Toledo capital y en los pueblos de alrededor: La Sagra hasta Illescas y Seseña, y los Montes de Toledo (Argés, Cobisa, Burguillos, Nambroca…)."),
+    ])
+    cuerpo = f"""
+<section class="portada">
+  <div class="portada-in">
+    <h1>Casas y pisos en Toledo y alrededores</h1>
+    <p class="entradilla">Compra, vende o alquila con la inmobiliaria de Toledo. Y si vendes, te decimos cuánto vale tu casa al momento.</p>
+    <form class="buscador" action="/buscar/" method="get">
+      <div class="op-tabs" role="radiogroup" aria-label="Operación">
+        <label><input type="radio" name="op" value="venta" checked><span>Comprar</span></label>
+        <label><input type="radio" name="op" value="alquiler"><span>Alquilar</span></label>
+      </div>
+      <label class="campo">Dónde<select name="zona">{opciones}</select></label>
+      <label class="campo">Qué<select name="tipo"><option value="">Todos</option>{tipos}</select></label>
+      <label class="campo">Precio máximo<input name="max" inputmode="numeric" placeholder="Sin límite"></label>
+      <button class="btn" type="submit">Buscar</button>
+    </form>
+  </div>
+</section>
+<section class="banda-valorar">
+  <div>
+    <h2>¿Quieres saber lo que vale tu casa?</h2>
+    <p>Nosotros te lo decimos. Solo con la dirección: buscamos tu vivienda en Catastro y te damos el precio al instante.</p>
+  </div>
+  <a class="btn btn-grande btn-blanco" href="/valora-tu-vivienda/">Valorar gratis</a>
+</section>
+<section class="seccion">
+  <h2>Toledo capital, barrio a barrio</h2>
+  <p>Precio medio de venta en Toledo: <b>{m2(Z.TOLEDO_VENTA)} €/m²</b> · alquiler: <b>{m2(Z.TOLEDO_ALQUILER)} €/m² al mes</b> <span class="fuente">({e(Z.FUENTE_PRECIOS)})</span></p>
+  <div class="chips">{distritos}</div>
+</section>
+<section class="seccion">
+  <h2>Pueblos de alrededor: La Sagra y Montes de Toledo</h2>
+  <div class="chips">{pueblos}</div>
+</section>
+<section class="seccion pasos">
+  <h2>Vender tu casa con nosotros</h2>
+  <ol>
+    <li><b>Valoración real.</b> Con más de 10 testigos: viviendas parecidas vendidas o anunciadas cerca de la tuya.</li>
+    <li><b>Compradores ya buscando.</b> Cruzamos tu casa con las personas que nos han pedido aviso en tu zona.</li>
+    <li><b>Publicidad en todos los portales</b> y en nuestras campañas, con fotos y plano.</li>
+    <li><b>Te acompañamos hasta la firma</b> en el notario, con todos los papeles revisados.</li>
+  </ol>
+  <a class="btn" href="/vender/">Cómo vendemos</a>
+</section>
+{f_html}
+"""
+    pagina("/", "Inmobiliaria en Toledo · Casas y pisos en venta y alquiler | Inmobiliaria de Toledo",
+           "Inmobiliaria en Toledo capital y alrededores (Bargas, Olías, Illescas, Seseña…). Pisos y casas en venta y alquiler. Valora tu vivienda gratis al momento.",
+           cuerpo, schemas=[f_sch], prioridad="1.0")
+
+
+def p_zona_venta_alquiler(op, nombre, ruta, venta, alquiler, filtro, migas, busquedas, zona_param, comarca=None):
+    op_txt = "en venta" if op == "venta" else "en alquiler"
+    verbo = "Comprar" if op == "venta" else "Alquilar"
+    otra = "alquiler" if op == "venta" else "venta"
+    otra_ruta = ruta.replace(f"/{op}-viviendas/", f"/{otra}-viviendas/")
+    busq = ""
+    if busquedas:
+        busq = '<p class="nota">Lo que más se busca aquí: ' + ", ".join(f"«{e(b)}»" for b in busquedas) + ".</p>"
+    precio_rel = venta if op == "venta" else alquiler
+    precio_txt = ""
+    if precio_rel:
+        unidad = "€/m²" if op == "venta" else "€/m² al mes"
+        precio_txt = f" El precio medio {('de venta' if op=='venta' else 'del alquiler')} es de {m2(precio_rel)} {unidad} ({Z.FECHA_PRECIOS})."
+    cuerpo = f"""
+<section class="cab-zona">
+<h1>Casas y pisos {op_txt} en {e(nombre)}</h1>
+<p class="entradilla">{verbo} vivienda en {e(nombre)}{(' (' + e(comarca) + ')') if comarca else ''} con Inmobiliaria de Toledo.{precio_txt}</p>
+{bloque_precio(nombre, venta, alquiler)}
+{busq}
+</section>
+<section class="seccion">
+<h2>Inmuebles {op_txt} en {e(nombre)}</h2>
+{lista_inmuebles(filtro, nombre, op)}
+<p><a href="{otra_ruta}">Ver también {('alquiler' if op=='venta' else 'venta')} en {e(nombre)}</a></p>
+</section>
+{cta_valorar(nombre, zona_param)}
+"""
+    titulo = f"Casas y pisos {op_txt} en {nombre} | Inmobiliaria de Toledo"
+    desc = f"Pisos, casas y chalets {op_txt} en {nombre}.{precio_txt} Avisos de nuevos inmuebles y valoración gratis de tu vivienda."
+    pagina(ruta, titulo, desc, cuerpo, migas=migas, prioridad="0.8")
+
+
+def p_valorar_zona(nombre, ruta, venta, alquiler, migas, zona_param):
+    f_html, f_sch = faq([
+        (f"¿Cuánto vale mi casa en {nombre}?",
+         (f"El precio medio de oferta en {nombre} es de {m2(venta)} €/m² ({Z.FECHA_PRECIOS}). Multiplicado por los metros construidos de tu vivienda en Catastro da una primera cifra; luego se ajusta por estado, planta, ascensor, garaje y terraza."
+          if venta else f"Depende de la calle, los metros y el estado. Pon la dirección en el valorador y te damos un precio; si en {nombre} no hay datos suficientes, te lo damos en 24 horas con más de 10 testigos.")),
+        ("¿Necesito la referencia catastral?", "No. Basta con la dirección: el valorador busca tu vivienda en Catastro y coge los metros y el año de construcción."),
+        ("¿Me vais a llamar?", "Solo si tú quieres. Te damos el precio en pantalla; si marcas que quieres el informe detallado, un agente te lo prepara."),
+    ])
+    cuerpo = f"""
+<section class="cab-zona">
+<h1>¿Cuánto vale mi casa en {e(nombre)}? Valoración gratis</h1>
+<p class="entradilla">Calcula el precio de tu piso o casa en {e(nombre)} en un minuto, con los datos de Catastro. Gratis y sin compromiso.</p>
+{bloque_precio(nombre, venta, alquiler)}
+<a class="btn btn-grande" href="/valora-tu-vivienda/?zona={e(zona_param)}">Empezar la valoración</a>
+</section>
+{f_html}
+"""
+    pagina(ruta, f"¿Cuánto vale mi casa en {nombre}? Valoración gratis online | Inmobiliaria de Toledo",
+           f"Valora gratis tu vivienda en {nombre}: pon la dirección, cogemos los metros de Catastro y te damos el precio al momento. Informe con más de 10 testigos.",
+           cuerpo, migas=migas, schemas=[f_sch], prioridad="0.8")
+
+
+def p_hub_zona(m):
+    slug, nombre, comarca, _km, venta, alquiler, busq = m
+    cuerpo = f"""
+<section class="cab-zona">
+<h1>Inmobiliaria en {e(nombre)}</h1>
+<p class="entradilla">Compra, venta y alquiler de viviendas en {e(nombre)} ({e(comarca)}, Toledo). Trabajamos {e(nombre)} desde nuestra oficina de Toledo.</p>
+{bloque_precio(nombre, venta, alquiler)}
+</section>
+<section class="seccion tres">
+<a class="caja" href="/venta-viviendas/{slug}/"><h2>Comprar en {e(nombre)}</h2><p>Casas, pisos y chalets en venta.</p></a>
+<a class="caja" href="/alquiler-viviendas/{slug}/"><h2>Alquilar en {e(nombre)}</h2><p>Viviendas en alquiler.</p></a>
+<a class="caja caja-roja" href="/valorar-vivienda/{slug}/"><h2>Vender en {e(nombre)}</h2><p>¿Cuánto vale tu casa? Te lo decimos gratis.</p></a>
+</section>
+"""
+    pagina(f"/zona/{slug}/", f"Inmobiliaria en {nombre} (Toledo) · Comprar, vender y alquilar | Inmobiliaria de Toledo",
+           f"Inmobiliaria en {nombre}: casas y pisos en venta y alquiler y valoración gratis de tu vivienda." + (f" Precio medio {m2(venta)} €/m²." if venta else ""),
+           cuerpo, migas=[("Inicio", "/"), ("Zonas", "/zonas/"), (nombre, f"/zona/{slug}/")], prioridad="0.8")
+
+
+def p_zonas():
+    d = "".join(f'<li><a href="/venta-viviendas/toledo/{x[0]}/">{e(x[1])}</a>{(" · " + m2(x[2]) + " €/m²") if x[2] else ""}</li>' for x in Z.DISTRITOS)
+    grupos = {}
+    for m in Z.MUNICIPIOS:
+        grupos.setdefault(m[2], []).append(m)
+    pueblos = ""
+    for comarca, lista in grupos.items():
+        pueblos += f"<h2>{e(comarca)}</h2><ul class='lista-zonas'>" + "".join(
+            f'<li><a href="/zona/{m[0]}/">{e(m[1])}</a>{(" · " + m2(m[4]) + " €/m²") if m[4] else ""}</li>' for m in lista) + "</ul>"
+    cuerpo = f"""<section class="cab-zona"><h1>Zonas en las que trabajamos</h1>
+<p class="entradilla">Toledo capital y su área: La Sagra hasta Illescas y Seseña, y los Montes de Toledo.</p>
+<p class="fuente">Precios medios de venta: {e(Z.FUENTE_PRECIOS)}.</p></section>
+<section class="seccion"><h2>Toledo capital</h2><ul class="lista-zonas">{d}</ul>{pueblos}</section>"""
+    pagina("/zonas/", "Zonas: Toledo, La Sagra y Montes de Toledo | Inmobiliaria de Toledo",
+           "Barrios de Toledo y pueblos de alrededor en los que compramos, vendemos y alquilamos viviendas, con su precio medio por m².",
+           cuerpo, migas=[("Inicio", "/"), ("Zonas", "/zonas/")], prioridad="0.7")
+
+
+def p_valorador():
+    opciones = '<option value="TOLEDO">Toledo</option>' + "".join(
+        f'<option value="{e(m[1].upper())}">{e(m[1])}</option>' for m in Z.MUNICIPIOS)
+    distritos = "".join(f'<option value="{d[0]}">{e(d[1])}</option>' for d in Z.DISTRITOS)
+    cuerpo = f"""
+<section class="valorador" id="valorador">
+<h1>¿Cuánto vale tu casa? Valoración gratis al momento</h1>
+<p class="entradilla">Pon la dirección: buscamos tu vivienda en Catastro, cogemos los metros y te damos el precio. Sin llamadas.</p>
+<ol class="pasos-v" aria-label="Pasos"><li class="activo">Dirección</li><li>Tu vivienda</li><li>Tus datos</li><li>Precio</li></ol>
+
+<form id="v-paso1" class="v-paso" novalidate>
+  <label>Municipio<select name="municipio" id="v-municipio">{opciones}</select></label>
+  <label id="v-distrito-l">Barrio (Toledo capital)<select name="distrito" id="v-distrito"><option value="">Elige el barrio</option>{distritos}</select></label>
+  <label>Calle<input name="calle" id="v-calle" autocomplete="off" placeholder="Empieza a escribir el nombre de la calle" required>
+    <ul id="v-calles" class="sugerencias" role="listbox"></ul></label>
+  <label>Número<input name="numero" id="v-numero" inputmode="numeric" required></label>
+  <button class="btn" type="submit">Buscar en Catastro</button>
+  <p class="v-alt">¿Tienes la referencia catastral? <a href="#" id="v-usar-rc">Valorar con la referencia</a></p>
+  <label id="v-rc-l" hidden>Referencia catastral (20 caracteres)<input name="rc" id="v-rc" maxlength="20"></label>
+  <p class="form-msg" role="status"></p>
+</form>
+
+<form id="v-paso2" class="v-paso" hidden novalidate>
+  <div id="v-inmuebles"></div>
+  <div id="v-ficha" class="ficha-cat" hidden></div>
+  <fieldset><legend>Cómo es tu vivienda</legend>
+  <label>Tipo<select name="tipo"><option value="piso">Piso</option><option value="atico">Ático</option><option value="duplex">Dúplex</option><option value="chalet">Casa o chalet</option></select></label>
+  <label>Habitaciones<input name="habitaciones" inputmode="numeric"></label>
+  <label>Baños<input name="banos" inputmode="numeric"></label>
+  <label>Estado<select name="estado"><option value="bueno">Buen estado</option><option value="reformado">Reformado</option><option value="reformar">A reformar</option><option value="nuevo">Obra nueva</option></select></label>
+  <label>Planta<input name="planta" inputmode="numeric" placeholder="0 = bajo"></label>
+  <label class="check"><input type="checkbox" name="ascensor"> Ascensor</label>
+  <label class="check"><input type="checkbox" name="garaje"> Garaje</label>
+  <label class="check"><input type="checkbox" name="terraza"> Terraza</label>
+  <label class="check"><input type="checkbox" name="exterior" checked> Exterior</label>
+  <label class="check"><input type="checkbox" name="piscina"> Piscina</label>
+  <label>Metros construidos<input name="m2" id="v-m2" inputmode="numeric"></label>
+  </fieldset>
+  <button class="btn" type="submit">Siguiente</button>
+  <p class="form-msg" role="status"></p>
+</form>
+
+<form id="v-paso3" class="v-paso" hidden novalidate>
+  <p>Te enseñamos el precio en la pantalla siguiente. ¿A nombre de quién preparamos la valoración?</p>
+  <label>Nombre<input name="nombre" required autocomplete="given-name"></label>
+  <label>Apellidos<input name="apellidos" required autocomplete="family-name"></label>
+  <label>Teléfono<input name="telefono" required inputmode="tel" autocomplete="tel"></label>
+  <label>Email<input name="email" type="email" autocomplete="email"></label>
+  <label>¿Qué piensas hacer?<select name="intencion"><option value="vender">Vender</option><option value="alquilar">Alquilar</option><option value="saber">Solo saber lo que vale</option><option value="comprar-otra">Vender para comprar otra</option></select></label>
+  <label>¿Cuándo?<select name="plazo"><option value="ya">Ya</option><option value="3m">En los próximos 3 meses</option><option value="6m">En 6 meses</option><option value="mas">Más adelante</option></select></label>
+  <label class="check"><input type="checkbox" name="informe" checked> Quiero también el informe detallado con más de 10 testigos (gratis)</label>
+  <label class="check"><input type="checkbox" name="rgpd" required> He leído la <a href="/privacidad/" target="_blank">política de privacidad</a> y acepto que {e(C.MARCA)} use mis datos para darme la valoración y contactarme sobre ella.</label>
+  <button class="btn" type="submit">Ver el precio de mi casa</button>
+  <p class="form-msg" role="status"></p>
+</form>
+
+<section id="v-paso4" class="v-paso" hidden aria-live="polite"></section>
+<p class="aviso-legal-v">Valoración orientativa calculada con precios medios de oferta de la zona y los datos públicos de Catastro. No es una tasación oficial ni sirve para el banco.</p>
+</section>
+"""
+    pagina("/valora-tu-vivienda/", "Valora tu vivienda gratis: ¿cuánto vale tu casa en Toledo? | Inmobiliaria de Toledo",
+           "¿Quieres saber lo que vale tu casa? Pon la dirección y te damos el precio al momento con los datos de Catastro. Gratis, online y sin llamadas.",
+           cuerpo, migas=[("Inicio", "/"), ("Valora tu vivienda", "/valora-tu-vivienda/")], prioridad="1.0",
+           extra_head='<script src="/assets/js/valorador.js" defer></script>')
+
+
+def p_buscar():
+    opciones_zona = '<option value="">Todas</option><option value="toledo">Toledo capital</option>' + "".join(
+        f'<option value="toledo/{d[0]}">Toledo · {e(d[1])}</option>' for d in Z.DISTRITOS) + "".join(
+        f'<option value="{m[0]}">{e(m[1])}</option>' for m in Z.MUNICIPIOS)
+    tipos = "".join(f'<option value="{t[0]}">{e(t[1])}</option>' for t in Z.TIPOS)
+    carac = [("aire", "Aire acondicionado"), ("armarios", "Armarios empotrados"), ("ascensor", "Ascensor"),
+             ("terraza", "Balcón y terraza"), ("exterior", "Exterior"), ("garaje", "Garaje"), ("jardin", "Jardín"),
+             ("piscina", "Piscina"), ("trastero", "Trastero"), ("accesible", "Vivienda accesible"), ("lujo", "Vivienda de lujo")]
+    caracs = "".join(f'<label class="check"><input type="checkbox" name="c" value="{k}"> {e(v)}</label>' for k, v in carac)
+    cuerpo = f"""
+<section class="buscar">
+<h1 id="b-titulo">Buscar casas y pisos</h1>
+<div class="b-cols">
+<form id="filtros" class="filtros" aria-label="Filtros">
+  <div class="op-tabs"><label><input type="radio" name="op" value="venta" checked><span>Comprar</span></label><label><input type="radio" name="op" value="alquiler"><span>Alquilar</span></label></div>
+  <label>Zona<select name="zona">{opciones_zona}</select></label>
+  <label>Tipo de inmueble<select name="tipo"><option value="">Todos</option>{tipos}</select></label>
+  <fieldset><legend>Precio</legend><input name="min" inputmode="numeric" placeholder="Mín."><input name="max" inputmode="numeric" placeholder="Máx."></fieldset>
+  <fieldset><legend>Tamaño (m²)</legend><input name="m2min" inputmode="numeric" placeholder="Mín."><input name="m2max" inputmode="numeric" placeholder="Máx."></fieldset>
+  <fieldset><legend>Habitaciones</legend>{''.join(f'<label class="check"><input type="radio" name="hab" value="{v}"> {t}</label>' for v,t in [('','Indiferente'),('0','Estudios'),('1','1'),('2','2'),('3','3'),('4','4 o más')])}</fieldset>
+  <fieldset><legend>Baños</legend>{''.join(f'<label class="check"><input type="radio" name="banos" value="{v}"> {t}</label>' for v,t in [('','Indiferente'),('1','1'),('2','2'),('3','3 o más')])}</fieldset>
+  <fieldset><legend>Estado</legend>{''.join(f'<label class="check"><input type="checkbox" name="estado" value="{v}"> {t}</label>' for v,t in [('nuevo','Obra nueva'),('bueno','Buen estado'),('reformar','A reformar')])}</fieldset>
+  <fieldset><legend>Características</legend>{caracs}</fieldset>
+  <fieldset><legend>Planta</legend>{''.join(f'<label class="check"><input type="checkbox" name="planta" value="{v}"> {t}</label>' for v,t in [('ultima','Última planta'),('intermedia','Plantas intermedias'),('bajo','Bajos')])}</fieldset>
+  <fieldset><legend>Situación</legend>{''.join(f'<label class="check"><input type="checkbox" name="situacion" value="{v}"> {t}</label>' for v,t in [('libre','Disponible'),('alquilada','Alquilada, con inquilinos'),('nuda','Nuda propiedad')])}</fieldset>
+  <fieldset><legend>Publicado</legend><select name="fecha"><option value="">Indiferente</option><option value="2">Últimas 48 horas</option><option value="7">La última semana</option><option value="30">El último mes</option></select></fieldset>
+  <fieldset><legend>Multimedia</legend><label class="check"><input type="checkbox" name="plano" value="1"> Con plano</label><label class="check"><input type="checkbox" name="tour" value="1"> Con visita virtual</label></fieldset>
+  <label>Ordenar<select name="orden"><option value="reciente">Más recientes</option><option value="barato">Más baratos</option><option value="caro">Más caros</option><option value="m2">Más grandes</option></select></label>
+</form>
+<div><p id="b-total" role="status"></p><div id="resultados" class="rejilla"></div><div id="b-vacio" hidden>{lista_inmuebles(lambda i: False, 'esta zona', 'venta')}</div></div>
+</div>
+</section>
+"""
+    pagina("/buscar/", "Buscar casas y pisos en Toledo | Inmobiliaria de Toledo",
+           "Busca pisos, casas, chalets, terrenos y locales en venta y alquiler en Toledo y alrededores, con todos los filtros.",
+           cuerpo, migas=[("Inicio", "/"), ("Buscar", "/buscar/")], indexar=False,
+           extra_head='<script src="/assets/js/buscar.js" defer></script>')
+
+
+def p_inmueble(i):
+    filas = []
+    def f(k, t, fmt=lambda v: v):
+        if i.get(k) not in (None, "", False):
+            filas.append((t, fmt(i[k])))
+    f("m2_construidos", "Superficie construida", lambda v: f"{v} m²")
+    f("m2_utiles", "Superficie útil", lambda v: f"{v} m²")
+    f("parcela_m2", "Parcela", lambda v: f"{v} m²")
+    f("habitaciones", "Habitaciones")
+    f("banos", "Baños")
+    f("planta", "Planta")
+    f("estado", "Estado", lambda v: {"nuevo": "Obra nueva", "bueno": "Segunda mano / buen estado", "reformar": "A reformar"}.get(v, v))
+    f("orientacion", "Orientación")
+    f("ano_construccion", "Año de construcción")
+    f("calefaccion", "Calefacción")
+    for k, t in [("ascensor", "Ascensor"), ("exterior", "Exterior"), ("terraza", "Terraza"), ("balcon", "Balcón"),
+                 ("trastero", "Trastero"), ("piscina", "Piscina"), ("jardin", "Jardín"), ("aire", "Aire acondicionado"),
+                 ("armarios", "Armarios empotrados"), ("accesible", "Vivienda accesible")]:
+        if i.get(k) is True:
+            filas.append((t, "Sí"))
+    if i.get("garaje"):
+        filas.append(("Garaje", "Incluido" if i["garaje"] == "incluido" else f"Opcional ({euros(i.get('garaje_precio', 0))})" if i.get("garaje_precio") else "Opcional"))
+    cert = i.get("certificado") or {}
+    if cert:
+        filas.append(("Certificado energético", " · ".join(x for x in [
+            f"Letra {cert['letra']}" if cert.get("letra") else "",
+            f"Consumo {cert['consumo']} kWh/m² año" if cert.get("consumo") else "",
+            f"Emisiones {cert['emisiones']} kg CO2/m² año" if cert.get("emisiones") else ""] if x) or "En trámite"))
+    tabla = "".join(f"<tr><th>{e(a)}</th><td>{e(b)}</td></tr>" for a, b in filas)
+    fotos = "".join(f'<img src="{e(u)}" alt="{e(i["titulo"])} · foto {n+1}" loading="lazy">' for n, u in enumerate(i.get("fotos") or []))
+    sufijo = " al mes" if i["operacion"] == "alquiler" else ""
+    sch = {"@context": "https://schema.org", "@type": "Offer", "price": i["precio"], "priceCurrency": "EUR",
+           "itemOffered": {"@type": "Accommodation", "name": i["titulo"], "floorSize": {"@type": "QuantitativeValue", "value": i.get("m2_construidos"), "unitCode": "MTK"},
+                           "numberOfRooms": i.get("habitaciones")}}
+    cuerpo = f"""
+<article class="ficha">
+<h1>{e(i['titulo'])}</h1>
+<p class="ficha-zona">{e(i.get('zona_nombre') or i['municipio'])}</p>
+<p class="ficha-precio">{euros(i['precio'])}{sufijo}</p>
+<div class="galeria">{fotos or '<div class="sin-foto">Fotos próximamente</div>'}</div>
+<div class="ficha-cols"><div>
+<h2>Descripción</h2><p>{e(i.get('descripcion',''))}</p>
+<h2>Características</h2><table class="carac">{tabla}</table>
+<p class="ref">Referencia: {e(i['ref'])}</p></div>
+<aside class="contactar"><h2>¿Te interesa?</h2>
+<form class="form-aviso" data-api="contacto" novalidate>
+<input type="hidden" name="ref" value="{e(i['ref'])}">
+<label>Nombre<input name="nombre" required></label><label>Teléfono<input name="telefono" required inputmode="tel"></label>
+<label>Email<input name="email" type="email"></label><label>Mensaje<textarea name="mensaje">Quiero más información y visitar este inmueble.</textarea></label>
+<label class="check"><input type="checkbox" name="rgpd" required> Acepto la <a href="/privacidad/">política de privacidad</a>.</label>
+<button class="btn" type="submit">Pedir visita</button><p class="form-msg" role="status"></p></form>{contacto_rapido()}</aside></div>
+</article>"""
+    pagina(f"/inmueble/{i['ref']}/", f"{i['titulo']} · {euros(i['precio'])}{sufijo} | Inmobiliaria de Toledo",
+           (i.get("descripcion") or i["titulo"])[:155], cuerpo,
+           migas=[("Inicio", "/"), (i["municipio"], "/"), (i["titulo"], f"/inmueble/{i['ref']}/")], schemas=[sch], prioridad="0.7")
+
+
+def p_vender():
+    cuerpo = f"""<section class="cab-zona"><h1>Vender tu casa en Toledo</h1>
+<p class="entradilla">Te decimos lo que vale, la enseñamos a quien de verdad puede comprarla y te acompañamos hasta el notario.</p></section>
+<section class="seccion pasos"><ol>
+<li><b>Valoración con más de 10 testigos.</b> Viviendas parecidas a la tuya, vendidas o anunciadas cerca, con sus metros y precios.</li>
+<li><b>Revisamos los papeles:</b> nota simple del Registro, Catastro, certificado energético y cargas.</li>
+<li><b>Fotos, plano y anuncio</b> en los principales portales y en nuestras campañas.</li>
+<li><b>Compradores filtrados:</b> solo visitan quienes pueden pagarla.</li>
+<li><b>Arras, contrato y notario</b> con todo revisado.</li></ol>
+<a class="btn btn-grande" href="/valora-tu-vivienda/">Empezar por la valoración gratis</a></section>"""
+    pagina("/vender/", "Vender tu casa en Toledo · Valoración gratis | Inmobiliaria de Toledo",
+           "Vende tu casa o piso en Toledo y alrededores: valoración con más de 10 testigos, papeles revisados, publicidad en portales y compradores filtrados.",
+           cuerpo, migas=[("Inicio", "/"), ("Vender", "/vender/")], prioridad="0.9")
+
+
+def p_contacto():
+    cuerpo = f"""<section class="cab-zona"><h1>Contacto</h1>
+<p>{e(C.DIRECCION)}, {e(C.CP)} {e(C.CIUDAD)} · <a href="mailto:{C.EMAIL}">{C.EMAIL}</a></p>{contacto_rapido()}
+<form class="form-aviso" data-api="contacto" novalidate>
+<label>Nombre<input name="nombre" required></label><label>Teléfono<input name="telefono" required inputmode="tel"></label>
+<label>Email<input name="email" type="email"></label><label>Mensaje<textarea name="mensaje" required></textarea></label>
+<label class="check"><input type="checkbox" name="rgpd" required> Acepto la <a href="/privacidad/">política de privacidad</a>.</label>
+<button class="btn" type="submit">Enviar</button><p class="form-msg" role="status"></p></form></section>"""
+    pagina("/contacto/", "Contacto | Inmobiliaria de Toledo", "Contacta con Inmobiliaria de Toledo: C/ Aljibillo 1, Toledo.",
+           cuerpo, migas=[("Inicio", "/"), ("Contacto", "/contacto/")], prioridad="0.5")
+
+
+def p_legales():
+    pend = '<p class="pendiente">Texto legal pendiente de revisión por el Director Jurídico antes de publicar el dominio.</p>'
+    priv = f"""<section class="cab-zona legal"><h1>Política de privacidad</h1>{pend}
+<h2>Responsable</h2><p>{e(C.RAZON_SOCIAL)}{(', CIF ' + e(C.CIF)) if C.CIF else ''}. {e(C.DIRECCION)}, {e(C.CP)} {e(C.CIUDAD)}. {e(C.EMAIL)}.</p>
+<h2>Para qué usamos tus datos</h2><p>Para darte la valoración que pides, avisarte de inmuebles que encajan con lo que buscas y contestar a tus mensajes. Solo te contactamos sobre lo que has pedido.</p>
+<h2>Base legal</h2><p>Tu consentimiento, que puedes retirar cuando quieras.</p>
+<h2>Cuánto tiempo</h2><p>Mientras dure tu solicitud y, después, el tiempo que exija la ley.</p>
+<h2>A quién se ceden</h2><p>A nadie, salvo obligación legal.</p>
+<h2>Tus derechos</h2><p>Acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a {e(C.EMAIL)}. También puedes reclamar ante la Agencia Española de Protección de Datos.</p></section>"""
+    pagina("/privacidad/", "Política de privacidad | Inmobiliaria de Toledo", "Política de privacidad de Inmobiliaria de Toledo.", priv, indexar=False)
+    pagina("/aviso-legal/", "Aviso legal | Inmobiliaria de Toledo", "Aviso legal.",
+           f'<section class="cab-zona legal"><h1>Aviso legal</h1>{pend}<p>Titular: {e(C.RAZON_SOCIAL)}. {e(C.DIRECCION)}, {e(C.CP)} {e(C.CIUDAD)}.</p></section>', indexar=False)
+    pagina("/cookies/", "Cookies | Inmobiliaria de Toledo", "Política de cookies.",
+           f'<section class="cab-zona legal"><h1>Política de cookies</h1><p>Esta web no usa cookies de publicidad ni de análisis. Solo usa almacenamiento técnico imprescindible para que funcionen los formularios.</p></section>', indexar=False)
+
+
+# ------------------------------------------------------------------- main
+def main():
+    if os.path.exists(OUT):
+        shutil.rmtree(OUT)
+    shutil.copytree(os.path.join(RAIZ, "common"), os.path.join(OUT, "assets"))
+    shutil.copytree(os.path.join(RAIZ, "api"), os.path.join(OUT, "api"))
+    # datos de zonas para el valorador (sin inventar precios)
+    precios = {"toledo": {"venta": Z.TOLEDO_VENTA, "alquiler": Z.TOLEDO_ALQUILER, "nombre": "Toledo"}}
+    for d in Z.DISTRITOS:
+        precios["toledo/" + d[0]] = {"venta": d[2], "alquiler": None, "nombre": d[1]}
+    for m in Z.MUNICIPIOS:
+        precios[m[0]] = {"venta": m[4], "alquiler": m[5], "nombre": m[1], "catastro": m[1].upper()}
+    with open(os.path.join(OUT, "api", "precios.json"), "w", encoding="utf-8") as f:
+        json.dump({"fuente": Z.FUENTE_PRECIOS, "zonas": precios}, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(OUT, "assets", "inmuebles.json"), "w", encoding="utf-8") as f:
+        json.dump(INMUEBLES, f, ensure_ascii=False)
+
+    p_inicio()
+    p_valorador()
+    p_buscar()
+    p_vender()
+    p_contacto()
+    p_zonas()
+    p_legales()
+
+    # Toledo capital
+    tol_migas = lambda op, extra=None: [("Inicio", "/"), (("Venta" if op == "venta" else "Alquiler") + " en Toledo", f"/{op}-viviendas/toledo/")] + (extra or [])
+    for op, _, _ in Z.OPERACIONES:
+        p_zona_venta_alquiler(op, "Toledo capital", f"/{op}-viviendas/toledo/", Z.TOLEDO_VENTA, Z.TOLEDO_ALQUILER,
+                              lambda i, op=op: i["operacion"] == op and i["municipio"] == "Toledo",
+                              tol_migas(op), [], "toledo")
+        for d in Z.DISTRITOS:
+            p_zona_venta_alquiler(op, f"{d[1]} (Toledo)", f"/{op}-viviendas/toledo/{d[0]}/", d[2], None,
+                                  lambda i, op=op, d=d: i["operacion"] == op and i.get("zona") == d[0],
+                                  tol_migas(op, [(d[1], f"/{op}-viviendas/toledo/{d[0]}/")]), d[3], "toledo/" + d[0])
+    p_valorar_zona("Toledo", "/valorar-vivienda/toledo/", Z.TOLEDO_VENTA, Z.TOLEDO_ALQUILER,
+                   [("Inicio", "/"), ("Valorar en Toledo", "/valorar-vivienda/toledo/")], "toledo")
+    for d in Z.DISTRITOS:
+        p_valorar_zona(f"{d[1]} (Toledo)", f"/valorar-vivienda/toledo/{d[0]}/", d[2], None,
+                       [("Inicio", "/"), ("Valorar en Toledo", "/valorar-vivienda/toledo/"), (d[1], f"/valorar-vivienda/toledo/{d[0]}/")], "toledo/" + d[0])
+
+    # Municipios
+    for m in Z.MUNICIPIOS:
+        slug, nombre, comarca, _km, venta, alquiler, busq = m
+        p_hub_zona(m)
+        for op, _, _ in Z.OPERACIONES:
+            p_zona_venta_alquiler(op, nombre, f"/{op}-viviendas/{slug}/", venta, alquiler,
+                                  lambda i, op=op, nombre=nombre: i["operacion"] == op and i["municipio"] == nombre,
+                                  [("Inicio", "/"), (nombre, f"/zona/{slug}/"), ("Venta" if op == "venta" else "Alquiler", f"/{op}-viviendas/{slug}/")],
+                                  busq, slug, comarca)
+        p_valorar_zona(nombre, f"/valorar-vivienda/{slug}/", venta, alquiler,
+                       [("Inicio", "/"), (nombre, f"/zona/{slug}/"), ("Valorar", f"/valorar-vivienda/{slug}/")], slug)
+
+    # Fichas
+    for i in INMUEBLES:
+        p_inmueble(i)
+
+    # sitemap, robots, llms, 404, htaccess
+    with open(os.path.join(OUT, "sitemap.xml"), "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
+        for ruta, pr in PAGINAS:
+            f.write(f"<url><loc>{BASE}{ruta}</loc><lastmod>{HOY}</lastmod><priority>{pr}</priority></url>\n")
+        f.write("</urlset>\n")
+    with open(os.path.join(OUT, "robots.txt"), "w") as f:
+        f.write(f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {BASE}/sitemap.xml\n")
+    with open(os.path.join(OUT, "llms.txt"), "w", encoding="utf-8") as f:
+        f.write(f"# {C.MARCA}\n\n> Inmobiliaria en Toledo capital y alrededores (La Sagra hasta Illescas y Seseña; Montes de Toledo). Compra, venta y alquiler de viviendas y valoración gratis online con datos de Catastro.\n\n"
+                f"- Oficina: {C.DIRECCION}, {C.CP} {C.CIUDAD}\n- Email: {C.EMAIL}\n- Valorador: {BASE}/valora-tu-vivienda/\n- Zonas: {BASE}/zonas/\n")
+    shutil.copy(os.path.join(RAIZ, "htaccess.txt"), os.path.join(OUT, ".htaccess"))
+    pagina("/404/", "Página no encontrada | Inmobiliaria de Toledo", "Página no encontrada.",
+           '<section class="cab-zona"><h1>Esta página no existe</h1><p><a class="btn" href="/">Ir al inicio</a> <a class="btn" href="/valora-tu-vivienda/">Valorar mi vivienda</a></p></section>', indexar=False)
+    shutil.move(os.path.join(OUT, "404", "index.html"), os.path.join(OUT, "404.html"))
+    shutil.rmtree(os.path.join(OUT, "404"))
+    print(f"{len(PAGINAS)} páginas indexables generadas en {OUT}/ · {len(INMUEBLES)} inmuebles")
+
+
+if __name__ == "__main__":
+    main()
