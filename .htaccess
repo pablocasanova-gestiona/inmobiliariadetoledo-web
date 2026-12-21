@@ -5,12 +5,10 @@ ErrorDocument 404 /404.html
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
-# HTTPS y www obligatorios (solo cuando el dominio ya apunte a este servidor)
+# www obligatorio. El paso a HTTPS se activa cuando el certificado esté puesto (ver FORZAR_HTTPS en README):
+# hasta entonces, forzar https daría error de seguridad en el navegador.
 RewriteCond %{HTTP_HOST} ^inmobiliariadetoledo\.com$ [NC]
-RewriteRule ^ https://www.inmobiliariadetoledo.com%{REQUEST_URI} [L,R=301]
-RewriteCond %{HTTPS} off
-RewriteCond %{HTTP_HOST} ^www\.inmobiliariadetoledo\.com$ [NC]
-RewriteRule ^ https://www.inmobiliariadetoledo.com%{REQUEST_URI} [L,R=301]
+RewriteRule ^ http://www.inmobiliariadetoledo.com%{REQUEST_URI} [L,R=302]
 # Nada de ficheros internos de la API
 RewriteRule ^api/_ - [F,L]
 </IfModule>
