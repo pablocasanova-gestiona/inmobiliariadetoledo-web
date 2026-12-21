@@ -17,6 +17,7 @@ from datetime import date
 import config as C
 import zonas as Z
 import textos as T
+import blog as B
 
 MODO = sys.argv[1] if len(sys.argv) > 1 else "prod"
 OUT = "out-prod" if MODO == "prod" else "out-preview"
@@ -24,7 +25,8 @@ BASE = C.DOMINIO
 HOY = date.today().isoformat()
 RAIZ = os.path.dirname(os.path.abspath(__file__))
 
-PAGINAS = []  # (ruta, prioridad) para el sitemap
+PAGINAS = []  # (ruta, prioridad, lastmod) para el sitemap
+ARTICULOS = B.leer(HOY)
 
 
 def e(t):
@@ -87,7 +89,7 @@ def schema_agencia():
 
 
 def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prioridad="0.6",
-           indexar=True, extra_head=""):
+           indexar=True, extra_head="", og_tipo="website", lastmod=None):
     """ruta: '/venta-viviendas/bargas/' ; escribe OUT/ruta/index.html"""
     canon = BASE + ruta
     sch = [schema_agencia()] + (schemas or [])
@@ -110,7 +112,7 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
 <meta name="description" content="{e(descripcion)}">
 <meta name="robots" content="{robots}">
 <link rel="canonical" href="{canon}">
-<meta property="og:type" content="website">
+<meta property="og:type" content="{og_tipo}">
 <meta property="og:locale" content="es_ES">
 <meta property="og:site_name" content="{e(C.MARCA)}">
 <meta property="og:title" content="{e(titulo)}">
@@ -120,6 +122,7 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
 <link rel="icon" href="/assets/img/icono-180.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/img/icono-180.png">
 <link rel="stylesheet" href="/assets/css/estilo.css">
+<link rel="alternate" type="application/rss+xml" title="Blog de {e(C.MARCA)}" href="/blog/feed.xml">
 {extra_head}
 <script type="application/ld+json">{json.dumps(sch, ensure_ascii=False)}</script>
 </head>
@@ -133,6 +136,7 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
       <a href="/buscar/?op=alquiler">Alquilar</a>
       <a href="/vender/">Vender</a>
       <a href="/zonas/">Zonas</a>
+      <a href="/blog/">Blog</a>
       <a class="menu-cta" href="/valora-tu-vivienda/">Valora tu vivienda gratis</a>
     </nav>
   </div>
@@ -161,6 +165,7 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
       <a href="/valora-tu-vivienda/">Valora tu vivienda</a>
       <a href="/vender/">Vender con nosotros</a>
       <a href="/guias/">Guías</a>
+      <a href="/blog/">Blog</a>
       <a href="/contacto/">Contacto</a>
       <a href="/aviso-legal/">Aviso legal</a>
       <a href="/privacidad/">Privacidad</a>
@@ -185,7 +190,7 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
     with open(destino, "w", encoding="utf-8") as f:
         f.write(doc)
     if indexar:
-        PAGINAS.append((ruta, prioridad))
+        PAGINAS.append((ruta, prioridad, lastmod or HOY))
 
 
 def relativizar(doc, ruta):
@@ -375,6 +380,7 @@ def p_inicio():
 <p>Por eso cada vez más familias de Toledo miran a Bargas, Olías, Argés, Cobisa o Burguillos, y quienes trabajan en Madrid se fijan en el eje de la A-42: Yuncos, Illescas, Ugena o Seseña.</p>
 <p><a href="/zonas/">Ver todas las zonas y precios</a> · <a href="/guias/">Guías para comprar, vender y alquilar</a></p>
 </section>
+{bloque_blog()}
 {f_html}
 <section class="seccion">
   <h2>Toledo capital, barrio a barrio</h2>
@@ -732,6 +738,77 @@ def p_guias():
            migas=[("Inicio", "/"), ("Guías", "/guias/")], prioridad="0.7")
 
 
+# ------------------------------------------------------------------- blog
+def tarjeta_articulo(a):
+    return (f'<article class="art-tarjeta"><p class="art-fecha"><time datetime="{a["fecha"]}">{B.fecha_larga(a["fecha"])}</time></p>'
+            f'<h3><a href="{a["ruta"]}">{e(a["titulo"])}</a></h3><p>{e(a["descripcion"])}</p></article>')
+
+
+def bloque_blog():
+    if not ARTICULOS:
+        return ""
+    return ('<section class="seccion"><h2>Últimos artículos del blog</h2><div class="art-rejilla">'
+            + "".join(tarjeta_articulo(a) for a in ARTICULOS[:3])
+            + '</div><p><a href="/blog/">Ver todos los artículos</a></p></section>')
+
+
+def p_blog():
+    for i, a in enumerate(ARTICULOS):
+        url = BASE + a["ruta"]
+        indice = ""
+        if len(a["indice"]) >= 3:
+            indice = ('<nav class="art-indice" aria-label="En este artículo"><p class="art-indice-tit">En este artículo</p><ol>'
+                      + "".join(f'<li><a href="#{ancla}">{e(t)}</a></li>' for ancla, t in a["indice"]) + "</ol></nav>")
+        otros = [x for x in ARTICULOS if x is not a][:3]
+        mas = ""
+        if otros:
+            mas = ('<section class="seccion"><h2>Sigue leyendo</h2><div class="art-rejilla">'
+                   + "".join(tarjeta_articulo(x) for x in otros) + "</div></section>")
+        minutos = max(1, round(a["palabras"] / 220))
+        cuerpo = f"""
+<article class="cab-zona texto articulo">
+<h1>{e(a["titulo"])}</h1>
+<p class="art-autor">Por <b>{e(B.AUTOR)}</b> · <time datetime="{a["fecha"]}">{B.fecha_larga(a["fecha"])}</time> · {minutos} min de lectura</p>
+<p class="entradilla">{e(a["descripcion"])}</p>
+{indice}
+{a["html"]}
+<p class="fuente">Información general, no sustituye al asesoramiento fiscal o legal de tu caso.</p>
+</article>
+{cta_valorar("Toledo", "toledo")}
+{mas}"""
+        sch = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": a["titulo"],
+               "description": a["descripcion"], "datePublished": a["fecha"], "dateModified": a["fecha"],
+               "inLanguage": "es-ES", "mainEntityOfPage": url, "keywords": a["palabra_clave"],
+               "wordCount": a["palabras"],
+               "author": {"@type": "Person", "name": B.AUTOR},
+               "publisher": {"@type": "Organization", "name": C.MARCA, "url": BASE}}
+        if C.LOGO:
+            sch["publisher"]["logo"] = {"@type": "ImageObject", "url": BASE + "/assets/img/logo.png"}
+        extra = (f'<meta property="article:published_time" content="{a["fecha"]}">\n'
+                 f'<meta property="article:author" content="{e(B.AUTOR)}">\n<meta name="author" content="{e(B.AUTOR)}">')
+        pagina(a["ruta"], f'{a["titulo"]} | Inmobiliaria de Toledo', a["descripcion"], cuerpo,
+               migas=[("Inicio", "/"), ("Blog", "/blog/"), (a["titulo"], a["ruta"])], schemas=[sch],
+               prioridad="0.7", extra_head=extra, og_tipo="article", lastmod=a["fecha"])
+    lista = "".join(tarjeta_articulo(a) for a in ARTICULOS) or "<p>Muy pronto, el primer artículo.</p>"
+    pagina("/blog/", "Blog de vivienda en Toledo: comprar, vender y alquilar | Inmobiliaria de Toledo",
+           "Artículos diarios sobre el mercado de la vivienda en Toledo y alrededores: precios por barrio, cómo vender, comprar o alquilar, impuestos y trámites.",
+           f'<section class="cab-zona"><h1>Blog de vivienda en Toledo</h1><p class="entradilla">Un artículo nuevo cada día sobre comprar, vender y alquilar en Toledo capital y los pueblos de alrededor. Escribe {e(B.AUTOR)}.</p></section>'
+           f'<section class="seccion"><div class="art-rejilla">{lista}</div></section>',
+           migas=[("Inicio", "/"), ("Blog", "/blog/")], prioridad="0.8",
+           lastmod=ARTICULOS[0]["fecha"] if ARTICULOS else None)
+    # RSS
+    items = "".join(
+        f"<item><title>{e(a['titulo'])}</title><link>{BASE}{a['ruta']}</link><guid>{BASE}{a['ruta']}</guid>"
+        f"<pubDate>{date.fromisoformat(a['fecha']).strftime('%a, %d %b %Y')} 08:00:00 +0100</pubDate>"
+        f"<dc:creator>{e(B.AUTOR)}</dc:creator><description>{e(a['descripcion'])}</description></item>"
+        for a in ARTICULOS[:30])
+    os.makedirs(os.path.join(OUT, "blog"), exist_ok=True)
+    with open(os.path.join(OUT, "blog", "feed.xml"), "w", encoding="utf-8") as f:
+        f.write(f'<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>'
+                f"<title>Blog de {e(C.MARCA)}</title><link>{BASE}/blog/</link><language>es-es</language>"
+                f"<description>Vivienda en Toledo y alrededores</description>{items}</channel></rss>\n")
+
+
 # ------------------------------------------------------------------- main
 def main():
     if os.path.exists(OUT):
@@ -757,6 +834,7 @@ def main():
     p_zonas()
     p_legales()
     p_guias()
+    p_blog()
 
     # Toledo capital
     tol_migas = lambda op, extra=None: [("Inicio", "/"), (("Venta" if op == "venta" else "Alquiler") + " en Toledo", f"/{op}-viviendas/toledo/")] + (extra or [])
@@ -793,8 +871,8 @@ def main():
     # sitemap, robots, llms, 404, htaccess
     with open(os.path.join(OUT, "sitemap.xml"), "w", encoding="utf-8") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
-        for ruta, pr in PAGINAS:
-            f.write(f"<url><loc>{BASE}{ruta}</loc><lastmod>{HOY}</lastmod><priority>{pr}</priority></url>\n")
+        for ruta, pr, lm in PAGINAS:
+            f.write(f"<url><loc>{BASE}{ruta}</loc><lastmod>{lm}</lastmod><priority>{pr}</priority></url>\n")
         f.write("</urlset>\n")
     with open(os.path.join(OUT, "robots.txt"), "w") as f:
         f.write(f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {BASE}/sitemap.xml\n")
