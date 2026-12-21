@@ -2,6 +2,7 @@
 // CRM · API (JSON). Todas las órdenes van por POST con la cabecera X-CRM: 1 (frena peticiones de otras webs).
 declare(strict_types=1);
 require __DIR__ . '/_lib.php';
+require __DIR__ . '/_valorar.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -52,7 +53,7 @@ try {
 
     // ---------- con sesión ----------
     $u = crm_usuario(); if (!$u) fallo('Tu sesión ha terminado. Vuelve a entrar.', 401);
-    $uid = (int)$u['id']; $dir = $u['rol'] === 'direccion'; $p = crm_bd();
+    $uid = (int)$u['id']; $dir = $u['rol'] === 'direccion'; $p = crm_bd(); val_tablas($p);
 
     switch ($acc) {
     case 'salir': crm_anotar($uid, 'salida'); $_SESSION = []; session_destroy(); r(['ok' => true]);
@@ -183,6 +184,92 @@ try {
             if (!empty($in['clave'])) { if (!clave_valida((string)$in['clave'])) fallo('La contraseña necesita al menos 12 caracteres, con letras y números.'); $p->prepare('UPDATE usuarios SET hash=? WHERE id=?')->execute([password_hash((string)$in['clave'], PASSWORD_DEFAULT), $id]); }
         }
         crm_anotar($uid, 'usuario guardado', $email ?: '#' . $id); r(['ok' => true]);
+
+    // ---------- valoraciones con testigos ----------
+    case 'valoraciones':
+        $s = $p->prepare('SELECT v.id, v.creado, v.estado, v.emitida, v.finalidad, v.token, i.ref, i.zona, i.direccion FROM valoraciones v JOIN inmuebles i ON i.id=v.inmueble_id'
+            . (!empty($in['inmueble_id']) ? ' WHERE v.inmueble_id=?' : '') . ' ORDER BY v.id DESC LIMIT 200');
+        $s->execute(!empty($in['inmueble_id']) ? [(int)$in['inmueble_id']] : []);
+        $l = $s->fetchAll();
+        foreach ($l as &$x) { $d = val_datos((int)$x['id']); $x['valor'] = $d['calculo']['valor'] ?? null; $x['n'] = $d['calculo']['n'] ?? 0; }
+        r(['ok' => true, 'valoraciones' => $l]);
+
+    case 'nueva_valoracion':
+        $iid = (int)($in['inmueble_id'] ?? 0); $inm = fila('inmuebles', $iid); if (!$inm) fallo('Primero guarda el inmueble.');
+        $p->prepare('INSERT INTO valoraciones (creado,actualizado,usuario,inmueble_id,cliente_id,finalidad) VALUES (?,?,?,?,?,?)')
+          ->execute([crm_ahora(), crm_ahora(), $uid, $iid, $inm['propietario_id'], crm_opcion($in['finalidad'] ?? '', ['venta' => 1, 'alquiler' => 1, 'herencia' => 1, 'divorcio' => 1, 'otra' => 1], 'venta')]);
+        $vid = (int)$p->lastInsertId(); $n = val_sugerir($vid, $uid);
+        crm_anotar($uid, 'valoración creada', '#' . $vid . ' de ' . $inm['ref']); r(['ok' => true, 'id' => $vid, 'sugeridos' => $n]);
+
+    case 'valoracion':
+        $d = val_datos((int)($in['id'] ?? 0)); if (!$d) fallo('No existe', 404);
+        r(['ok' => true] + $d + ['fuentes' => VAL_FUENTES, 'minimo' => VAL_MIN_TESTIGOS, 'zona' => val_zona($d['inmueble'])]);
+
+    case 'guardar_valoracion':
+        $vid = (int)($in['id'] ?? 0); $d = val_datos($vid); if (!$d) fallo('No existe', 404);
+        $neg = max(0, min(0.2, (float)str_replace(',', '.', (string)($in['negociacion'] ?? 6)) / 100));
+        $p->prepare('UPDATE valoraciones SET negociacion=?, precio_salida=?, conclusiones=?, finalidad=?, cliente_id=?, actualizado=?, estado=\'borrador\' WHERE id=?')
+          ->execute([$neg, crm_int($in['precio_salida'] ?? ''), crm_txt($in['conclusiones'] ?? '', 4000), crm_opcion($in['finalidad'] ?? '', ['venta' => 1, 'alquiler' => 1, 'herencia' => 1, 'divorcio' => 1, 'otra' => 1], 'venta'),
+            crm_int($in['cliente_id'] ?? '') ?: null, crm_ahora(), $vid]);
+        $s0 = $in['sujeto'] ?? []; // características de la vivienda valorada (se guardan en el inmueble)
+        $v = ['m2' => crm_int($s0['m2'] ?? ''), 'ano' => crm_int($s0['ano'] ?? ''), 'planta' => crm_txt($s0['planta'] ?? '', 10), 'conservacion' => crm_opcion($s0['conservacion'] ?? '', VAL_CONSERVACION, 'bueno'),
+            'hab' => crm_int($s0['hab'] ?? ''), 'banos' => crm_int($s0['banos'] ?? ''), 'tipo' => crm_opcion($s0['tipo'] ?? '', CRM_TIPOS_INM, $d['inmueble']['tipo'])];
+        foreach (['ascensor', 'garaje', 'terraza', 'piscina', 'trastero', 'exterior'] as $k) $v[$k] = crm_bool($s0[$k] ?? 0);
+        $v['actualizado'] = crm_ahora();
+        $p->prepare('UPDATE inmuebles SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($v))) . ' WHERE id=?')->execute(array_merge(array_values($v), [$d['inmueble']['id']]));
+        r(['ok' => true] + val_datos($vid));
+
+    case 'testigo':
+        $vid = (int)($in['valoracion_id'] ?? 0);
+        try { $tid = val_guardar_testigo($in['datos'] ?? [], $uid); } catch (InvalidArgumentException $e) { fallo($e->getMessage()); }
+        if ($vid) { $p->prepare('INSERT OR IGNORE INTO valoracion_testigos (valoracion_id,testigo_id) VALUES (?,?)')->execute([$vid, $tid]); $p->prepare('UPDATE valoraciones SET estado=\'borrador\', actualizado=? WHERE id=?')->execute([crm_ahora(), $vid]); }
+        r(['ok' => true, 'id' => $tid]);
+
+    case 'marcar_testigo':
+        $p->prepare('UPDATE valoracion_testigos SET incluido=?, forzado=?, coef_manual=?, motivo=? WHERE valoracion_id=? AND testigo_id=?')
+          ->execute([crm_bool($in['incluido'] ?? 1), crm_bool($in['forzado'] ?? 0), ($cm = (float)str_replace(',', '.', (string)($in['coef_manual'] ?? ''))) > 0.5 && $cm < 1.5 ? $cm : null,
+            crm_txt($in['motivo'] ?? '', 200), (int)($in['valoracion_id'] ?? 0), (int)($in['testigo_id'] ?? 0)]);
+        $p->prepare('UPDATE valoraciones SET estado=\'borrador\' WHERE id=?')->execute([(int)($in['valoracion_id'] ?? 0)]);
+        r(['ok' => true]);
+
+    case 'quitar_testigo':
+        $p->prepare('DELETE FROM valoracion_testigos WHERE valoracion_id=? AND testigo_id=?')->execute([(int)($in['valoracion_id'] ?? 0), (int)($in['testigo_id'] ?? 0)]); r(['ok' => true]);
+
+    case 'banco_testigos': // testigos guardados y de la cartera que encajan con la zona y el tipo
+        $d = val_datos((int)($in['valoracion_id'] ?? 0)); if (!$d) fallo('No existe', 404);
+        val_cartera_a_testigos($uid);
+        $ya = array_column($d['calculo']['filas'], 'id');
+        $q = trim((string)($in['q'] ?? '')); $z = crm_norm($q !== '' ? $q : (string)$d['inmueble']['zona']);
+        $l = array_values(array_filter($p->query('SELECT * FROM testigos ORDER BY fecha DESC LIMIT 2000')->fetchAll(), function ($t) use ($ya, $z, $d) {
+            if (in_array($t['id'], $ya) || (int)$t['inmueble_id'] === (int)$d['inmueble']['id']) return false;
+            return $z === '' || str_contains(crm_norm($t['zona'] . ' ' . $t['direccion']), $z);
+        }));
+        r(['ok' => true, 'testigos' => array_slice($l, 0, 150), 'fuentes' => VAL_FUENTES]);
+
+    case 'anadir_testigos':
+        $vid = (int)($in['valoracion_id'] ?? 0); $n = 0;
+        foreach ((array)($in['ids'] ?? []) as $tid) { $p->prepare('INSERT OR IGNORE INTO valoracion_testigos (valoracion_id,testigo_id) VALUES (?,?)')->execute([$vid, (int)$tid]); $n++; }
+        r(['ok' => true, 'n' => $n]);
+
+    case 'pegar_testigos':
+        $vid = (int)($in['valoracion_id'] ?? 0); $l = val_leer_pegado((string)($in['texto'] ?? ''));
+        if (isset($l['error'])) fallo($l['error']); if (!$l) fallo('No he encontrado filas con precio y metros. La primera fila debe tener los nombres de las columnas.');
+        $n = 0; $malos = [];
+        foreach ($l as $i => $t) { try { $tid = val_guardar_testigo($t, $uid); if ($vid) $p->prepare('INSERT OR IGNORE INTO valoracion_testigos (valoracion_id,testigo_id) VALUES (?,?)')->execute([$vid, $tid]); $n++; } catch (InvalidArgumentException $e) { $malos[] = 'Fila ' . ($i + 2) . ': ' . $e->getMessage(); } }
+        r(['ok' => true, 'n' => $n, 'avisos' => $malos]);
+
+    case 'emitir_valoracion':
+        $vid = (int)($in['id'] ?? 0); $d = val_datos($vid); if (!$d) fallo('No existe', 404);
+        if (!$d['calculo']['valor']) fallo('Todavía no hay valor: faltan testigos o los metros de la vivienda.');
+        if (!$d['calculo']['suficiente'] && empty($in['provisional'])) r(['ok' => false, 'pocos' => true, 'error' => 'Hay ' . $d['calculo']['n'] . ' testigos válidos y el informe completo pide al menos ' . VAL_MIN_TESTIGOS . '.']);
+        $d['zona'] = val_zona($d['inmueble']); $d['agente'] = $u; $d['emitida'] = crm_ahora();
+        $tok = $d['valoracion']['token'] ?: bin2hex(random_bytes(16));
+        $p->prepare('UPDATE valoraciones SET estado=\'emitida\', emitida=?, instantanea=?, token=? WHERE id=?')->execute([$d['emitida'], json_encode($d, JSON_UNESCAPED_UNICODE), $tok, $vid]);
+        crm_anotar($uid, 'informe de valoración emitido', '#' . $vid); r(['ok' => true, 'token' => $tok]);
+
+    case 'borrar_valoracion':
+        if (!$dir) fallo('Solo Dirección puede borrar valoraciones.', 403);
+        $p->prepare('DELETE FROM valoraciones WHERE id=?')->execute([(int)($in['id'] ?? 0)]); r(['ok' => true]);
 
     case 'registro':
         if (!$dir) fallo('Solo Dirección.', 403);

@@ -816,6 +816,8 @@ def main():
     shutil.copytree(os.path.join(RAIZ, "common"), os.path.join(OUT, "assets"))
     shutil.copytree(os.path.join(RAIZ, "api"), os.path.join(OUT, "api"))
     shutil.copytree(os.path.join(RAIZ, "crm"), os.path.join(OUT, "crm"))  # CRM privado (no se indexa)
+    with open(os.path.join(OUT, "crm", "_empresa.json"), "w", encoding="utf-8") as f:  # datos de empresa para el informe
+        json.dump({k: getattr(C, k) for k in ("MARCA", "RAZON_SOCIAL", "CIF", "DIRECCION", "CP", "CIUDAD", "EMAIL", "TELEFONO", "DOMINIO")}, f, ensure_ascii=False)
     # datos de zonas para el valorador (sin inventar precios)
     precios = {"toledo": {"venta": Z.TOLEDO_VENTA, "alquiler": Z.TOLEDO_ALQUILER, "nombre": "Toledo"}}
     for d in Z.DISTRITOS:
