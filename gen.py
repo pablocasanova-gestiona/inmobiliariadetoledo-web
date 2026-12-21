@@ -357,15 +357,6 @@ def p_inicio():
   </div>
   <a class="btn btn-grande btn-blanco" href="/valora-tu-vivienda/">Valorar gratis</a>
 </section>
-<section class="seccion">
-  <h2>Toledo capital, barrio a barrio</h2>
-  <p>Precio medio de venta en Toledo: <b>{m2(Z.TOLEDO_VENTA)} €/m²</b> · alquiler: <b>{m2(Z.TOLEDO_ALQUILER)} €/m² al mes</b> <span class="fuente">({e(Z.FUENTE_PRECIOS)})</span></p>
-  <div class="chips">{distritos}</div>
-</section>
-<section class="seccion">
-  <h2>Pueblos de alrededor: La Sagra y Montes de Toledo</h2>
-  <div class="chips">{pueblos}</div>
-</section>
 <section class="seccion pasos">
   <h2>Vender tu casa con nosotros</h2>
   <ol>
@@ -385,6 +376,15 @@ def p_inicio():
 <p><a href="/zonas/">Ver todas las zonas y precios</a> · <a href="/guias/">Guías para comprar, vender y alquilar</a></p>
 </section>
 {f_html}
+<section class="seccion">
+  <h2>Toledo capital, barrio a barrio</h2>
+  <p>Precio medio de venta en Toledo: <b>{m2(Z.TOLEDO_VENTA)} €/m²</b> · alquiler: <b>{m2(Z.TOLEDO_ALQUILER)} €/m² al mes</b> <span class="fuente">({e(Z.FUENTE_PRECIOS)})</span></p>
+  <div class="chips">{distritos}</div>
+</section>
+<section class="seccion">
+  <h2>Pueblos de alrededor: La Sagra y Montes de Toledo</h2>
+  <div class="chips">{pueblos}</div>
+</section>
 """
     pagina("/", "Inmobiliaria en Toledo · Casas y pisos en venta y alquiler | Inmobiliaria de Toledo",
            "Inmobiliaria en Toledo capital y alrededores (Bargas, Olías, Illescas, Seseña…). Pisos y casas en venta y alquiler. Valora tu vivienda gratis al momento.",
