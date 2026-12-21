@@ -139,3 +139,13 @@ label.check input{width:18px;height:18px;position:absolute;left:0;top:2px;margin
 }
 .texto{max-width:860px}.texto p{margin:.6em 0 1em}
 .logo{height:48px;width:auto;display:block}@media(max-width:860px){.logo{height:40px}}
+.art-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.art-tarjeta{border:1px solid var(--linea);border-radius:14px;padding:18px;background:#fff}
+.art-tarjeta h3{margin:.2em 0 .4em;font-size:1.1rem;line-height:1.3}.art-tarjeta h3 a{color:var(--oscuro);text-decoration:none}
+.art-tarjeta h3 a:hover{color:var(--rojo)}.art-tarjeta p{margin:.3em 0;color:var(--gris)}
+.art-fecha{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--rojo)!important;font-weight:700}
+.articulo{max-width:760px}.articulo h2{margin-top:1.8em}.articulo li{margin:.3em 0}
+.art-autor{color:var(--gris);font-size:.95rem;border-bottom:1px solid var(--linea);padding-bottom:12px}
+.art-indice{background:var(--claro);border-radius:12px;padding:14px 18px;margin:20px 0}.art-indice ol{margin:.4em 0 0;padding-left:1.2em}
+.articulo table{border-collapse:collapse;width:100%;margin:1em 0}.articulo th,.articulo td{border-bottom:1px solid var(--linea);padding:8px;text-align:left}
+.art-indice-tit{margin:0;font-weight:700;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;color:var(--oscuro)}
