@@ -14,3 +14,10 @@ Web estática generada con Python (`gen.py`) + API en PHP (`api/`). Inmobiliaria
 - Prohibido inventar casos de clientes, testimonios, cifras de ventas propias o citas.
 - Cada artículo enlaza al menos a 3 páginas internas que existan (zona, valorador, guías u otro artículo) y termina invitando al valorador.
 - No repetir tema ni palabra clave de un artículo ya publicado.
+
+## CRM (`crm/`)
+- PHP + SQLite en `<dominio>/privado/crm.sqlite` (fuera de la carpeta pública). Se publica en `/crm/` (noindex, bloqueado en robots; `crm/_*` prohibido en .htaccess).
+- Solo funciona con https. Entrada con correo y contraseña; el primer acceso de Dirección usa un código de un solo uso (en el código solo está su huella SHA-256).
+- Al abrir el panel importa solo los contactos nuevos de la web (`privado/contactos.sqlite`): valoraciones → vendedor + inmueble en captación; avisos → comprador/inquilino; contacto → otro. Detecta duplicados por teléfono (últimas 9 cifras) o correo.
+- En las consultas SQL, cadenas siempre entre comillas simples (nunca dobles).
+- Antes de hacer push: `php -l crm/*.php` y probar en local con `INMO_PRIVADO=/tmp/x php -S 127.0.0.1:8099 -t out-prod`.

@@ -1,0 +1,252 @@
+<?php
+// CRM · API (JSON). Todas las órdenes van por POST con la cabecera X-CRM: 1 (frena peticiones de otras webs).
+declare(strict_types=1);
+require __DIR__ . '/_lib.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('X-Robots-Tag: noindex, nofollow');
+
+// Huella del código de primer acceso (el código no está en el repositorio; se lo dio Claude a Pablo).
+const CRM_ALTA_SHA256 = 'ebad326161999f8bbe13fe0f261ca7b79ec99d3dedfba7af63e8e78cf55488bd';
+
+function r(array $d, int $c = 200): void { http_response_code($c); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; }
+function fallo(string $m, int $c = 400): void { r(['ok' => false, 'error' => $m], $c); }
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['exportar'] ?? '') !== '') exportar();
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_CRM'] ?? '') !== '1') fallo('Petición no válida', 405);
+if (!crm_es_https()) fallo('El CRM solo funciona con conexión segura (https). Falta poner el certificado de la web.', 403);
+$in = json_decode(file_get_contents('php://input', false, null, 0, 200000) ?: '', true);
+if (!is_array($in)) fallo('Datos no válidos');
+$acc = (string)($in['accion'] ?? '');
+crm_sesion();
+
+try {
+    // ---------- sin entrar ----------
+    if ($acc === 'estado') { $u = crm_usuario(); r(['ok' => true, 'usuario' => $u, 'hay_usuarios' => (int)crm_bd()->query('SELECT COUNT(*) FROM usuarios')->fetchColumn() > 0]); }
+
+    if ($acc === 'alta') { // solo cuando todavía no hay nadie: crea la cuenta de Dirección
+        if ((int)crm_bd()->query('SELECT COUNT(*) FROM usuarios')->fetchColumn() > 0) fallo('El CRM ya tiene usuarios. Entra con tu correo y contraseña.', 403);
+        if (crm_frenar('alta:' . crm_ip(), 5, 3600)) fallo('Demasiados intentos. Espera una hora.', 429);
+        crm_intento('alta:' . crm_ip());
+        $cod = strtoupper(preg_replace('/\s+/', '', (string)($in['codigo'] ?? '')));
+        if (!hash_equals(CRM_ALTA_SHA256, hash('sha256', $cod))) fallo('El código de primer acceso no es correcto.', 403);
+        $email = strtolower(crm_txt($in['email'] ?? '', 120)); $nombre = crm_txt($in['nombre'] ?? '', 80); $clave = (string)($in['clave'] ?? '');
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $nombre === '') fallo('Pon tu nombre y un correo válido.');
+        if (!clave_valida($clave)) fallo('La contraseña necesita al menos 12 caracteres, con letras y números.');
+        crm_bd()->prepare('INSERT INTO usuarios (email,nombre,hash,rol,creado) VALUES (?,?,?,\'direccion\',?)')->execute([$email, $nombre, password_hash($clave, PASSWORD_DEFAULT), crm_ahora()]);
+        $id = (int)crm_bd()->lastInsertId(); session_regenerate_id(true); $_SESSION['uid'] = $id; crm_anotar($id, 'alta', 'Cuenta de Dirección creada');
+        r(['ok' => true]);
+    }
+
+    if ($acc === 'entrar') {
+        $email = strtolower(crm_txt($in['email'] ?? '', 120));
+        if (crm_frenar('ip:' . crm_ip(), 20) || crm_frenar('mail:' . $email)) fallo('Demasiados intentos. Espera 15 minutos.', 429);
+        $s = crm_bd()->prepare('SELECT * FROM usuarios WHERE email=? AND activo=1'); $s->execute([$email]); $u = $s->fetch();
+        if (!$u || !password_verify((string)($in['clave'] ?? ''), $u['hash'])) { crm_intento('ip:' . crm_ip()); crm_intento('mail:' . $email); crm_anotar(null, 'entrada fallida', $email); fallo('Correo o contraseña incorrectos.', 401); }
+        crm_sesion(); session_regenerate_id(true); $_SESSION['uid'] = (int)$u['id'];
+        crm_bd()->prepare('UPDATE usuarios SET ultimo=? WHERE id=?')->execute([crm_ahora(), $u['id']]); crm_anotar((int)$u['id'], 'entrada');
+        r(['ok' => true]);
+    }
+
+    // ---------- con sesión ----------
+    $u = crm_usuario(); if (!$u) fallo('Tu sesión ha terminado. Vuelve a entrar.', 401);
+    $uid = (int)$u['id']; $dir = $u['rol'] === 'direccion'; $p = crm_bd();
+
+    switch ($acc) {
+    case 'salir': crm_anotar($uid, 'salida'); $_SESSION = []; session_destroy(); r(['ok' => true]);
+
+    case 'clave':
+        $s = $p->prepare('SELECT hash FROM usuarios WHERE id=?'); $s->execute([$uid]);
+        if (!password_verify((string)($in['actual'] ?? ''), (string)$s->fetchColumn())) fallo('La contraseña actual no es correcta.', 403);
+        if (!clave_valida((string)($in['nueva'] ?? ''))) fallo('La contraseña nueva necesita al menos 12 caracteres, con letras y números.');
+        $p->prepare('UPDATE usuarios SET hash=? WHERE id=?')->execute([password_hash((string)$in['nueva'], PASSWORD_DEFAULT), $uid]); crm_anotar($uid, 'cambio de contraseña'); r(['ok' => true]);
+
+    case 'panel':
+        $nuevos = crm_importar_web();
+        $hoy = date('Y-m-d');
+        $cnt = fn(string $sql, array $a = []) => (function () use ($p, $sql, $a) { $s = $p->prepare($sql); $s->execute($a); return (int)$s->fetchColumn(); })();
+        r(['ok' => true, 'importados' => $nuevos, 'usuario' => $u, 'listas' => listas(),
+            'cifras' => [
+                'sin_atender' => $cnt('SELECT COUNT(*) FROM contactos WHERE etapa=\'nuevo\''),
+                'vendedores' => $cnt('SELECT COUNT(*) FROM contactos WHERE tipo IN (\'vendedor\',\'propietario_alquiler\') AND etapa NOT IN (\'cerrado\',\'perdido\')'),
+                'compradores' => $cnt('SELECT COUNT(*) FROM contactos WHERE tipo IN (\'comprador\',\'inquilino\') AND etapa NOT IN (\'cerrado\',\'perdido\')'),
+                'en_cartera' => $cnt('SELECT COUNT(*) FROM inmuebles WHERE estado IN (\'en_venta\',\'en_alquiler\',\'reservado\')'),
+                'captacion' => $cnt('SELECT COUNT(*) FROM inmuebles WHERE estado=\'captacion\''),
+                'exclusivas' => $cnt('SELECT COUNT(*) FROM inmuebles WHERE exclusiva=1 AND estado IN (\'en_venta\',\'en_alquiler\',\'reservado\')'),
+                'vencidas' => $cnt('SELECT COUNT(*) FROM contactos WHERE proxima_fecha IS NOT NULL AND substr(proxima_fecha,1,10) < ? AND etapa NOT IN (\'cerrado\',\'perdido\')', [$hoy])
+                            + $cnt('SELECT COUNT(*) FROM actividades WHERE hecha=0 AND substr(fecha,1,10) < ?', [$hoy]),
+            ],
+            'embudo' => $p->query('SELECT etapa, COUNT(*) n FROM contactos GROUP BY etapa')->fetchAll(PDO::FETCH_KEY_PAIR),
+            'pendientes' => pendientes($hoy, 40),
+            'recientes' => $p->query('SELECT id,nombre,apellidos,telefono,tipo,origen,etapa,creado FROM contactos ORDER BY creado DESC LIMIT 8')->fetchAll()]);
+
+    case 'contactos':
+        [$w, $a] = filtros($in, ['nombre', 'apellidos', 'telefono', 'email', 'zonas', 'notas']);
+        foreach (['etapa' => CRM_ETAPAS, 'tipo' => CRM_TIPOS, 'origen' => CRM_ORIGENES] as $k => $l) if (isset($l[$in[$k] ?? ''])) { $w[] = "$k=?"; $a[] = $in[$k]; }
+        if (($in['activos'] ?? '') === '1') $w[] = 'etapa NOT IN ("cerrado","perdido")';
+        $s = $p->prepare('SELECT id,nombre,apellidos,telefono,email,tipo,origen,etapa,presupuesto,zonas,proxima_accion,proxima_fecha,responsable,creado FROM contactos'
+            . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY CASE etapa WHEN "nuevo" THEN 0 ELSE 1 END, COALESCE(proxima_fecha,"9999"), creado DESC LIMIT 500');
+        $s->execute($a); r(['ok' => true, 'contactos' => $s->fetchAll()]);
+
+    case 'contacto':
+        $c = fila('contactos', (int)($in['id'] ?? 0)); if (!$c) fallo('No existe', 404);
+        $s = $p->prepare('SELECT a.*, u.nombre usuario_nombre FROM actividades a LEFT JOIN usuarios u ON u.id=a.usuario WHERE contacto_id=? ORDER BY COALESCE(a.fecha,a.creado) DESC'); $s->execute([$c['id']]);
+        $i = $p->prepare('SELECT * FROM inmuebles WHERE propietario_id=? ORDER BY creado DESC'); $i->execute([$c['id']]);
+        r(['ok' => true, 'contacto' => $c, 'actividades' => $s->fetchAll(), 'inmuebles' => $i->fetchAll(), 'cruces' => crm_cruce_contacto($c)]);
+
+    case 'guardar_contacto':
+        $id = (int)($in['id'] ?? 0); $d = $in['datos'] ?? [];
+        $v = ['nombre' => crm_txt($d['nombre'] ?? '', 80), 'apellidos' => crm_txt($d['apellidos'] ?? '', 120), 'telefono' => crm_txt($d['telefono'] ?? '', 30), 'email' => strtolower(crm_txt($d['email'] ?? '', 120)),
+            'tipo' => crm_opcion($d['tipo'] ?? '', CRM_TIPOS, 'otro'), 'origen' => crm_opcion($d['origen'] ?? '', CRM_ORIGENES, 'otro'), 'etapa' => crm_opcion($d['etapa'] ?? '', CRM_ETAPAS, 'nuevo'),
+            'responsable' => crm_int($d['responsable'] ?? ''), 'operacion' => crm_opcion($d['operacion'] ?? '', ['' => '', 'compra' => 1, 'alquiler' => 1], ''),
+            'tipo_inmueble' => crm_opcion($d['tipo_inmueble'] ?? '', ['' => ''] + CRM_TIPOS_INM, ''), 'zonas' => crm_txt($d['zonas'] ?? '', 300), 'presupuesto' => crm_int($d['presupuesto'] ?? ''),
+            'hab_min' => crm_int($d['hab_min'] ?? ''), 'notas' => crm_txt($d['notas'] ?? '', 5000), 'proxima_accion' => crm_txt($d['proxima_accion'] ?? '', 200), 'proxima_fecha' => crm_fecha($d['proxima_fecha'] ?? ''),
+            'consentimiento' => crm_bool($d['consentimiento'] ?? 0)];
+        if ($v['nombre'] === '' && $v['telefono'] === '') fallo('Pon al menos el nombre o el teléfono.');
+        if ($v['email'] !== '' && !filter_var($v['email'], FILTER_VALIDATE_EMAIL)) fallo('El correo no es válido.');
+        if (empty($in['forzar']) && ($dup = crm_duplicado($v['telefono'], $v['email'], $id))) r(['ok' => false, 'duplicado' => $dup, 'error' => 'Ya existe un contacto con ese teléfono o correo: ' . trim($dup['nombre'] . ' ' . $dup['apellidos']) . ' (#' . $dup['id'] . ').']);
+        $id = escribir('contactos', $id, $v); crm_anotar($uid, 'contacto guardado', '#' . $id); r(['ok' => true, 'id' => $id]);
+
+    case 'borrar_contacto':
+        if (!$dir) fallo('Solo Dirección puede borrar contactos.', 403);
+        $p->prepare('DELETE FROM contactos WHERE id=?')->execute([(int)($in['id'] ?? 0)]); crm_anotar($uid, 'contacto borrado', '#' . (int)($in['id'] ?? 0)); r(['ok' => true]);
+
+    case 'inmuebles':
+        [$w, $a] = filtros($in, ['i.ref', 'i.zona', 'i.direccion', 'i.rc', 'i.descripcion', 'c.nombre', 'c.apellidos', 'c.telefono']);
+        foreach (['estado' => CRM_ESTADOS_INM, 'tipo' => CRM_TIPOS_INM] as $k => $l) if (isset($l[$in[$k] ?? ''])) { $w[] = "i.$k=?"; $a[] = $in[$k]; }
+        if (in_array($in['operacion'] ?? '', ['venta', 'alquiler'], true)) { $w[] = 'i.operacion=?'; $a[] = $in['operacion']; }
+        $s = $p->prepare('SELECT i.*, c.nombre prop_nombre, c.apellidos prop_apellidos, c.telefono prop_telefono FROM inmuebles i LEFT JOIN contactos c ON c.id=i.propietario_id'
+            . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY i.actualizado DESC LIMIT 500');
+        $s->execute($a); r(['ok' => true, 'inmuebles' => $s->fetchAll()]);
+
+    case 'inmueble':
+        $i = fila('inmuebles', (int)($in['id'] ?? 0)); if (!$i) fallo('No existe', 404);
+        $s = $p->prepare('SELECT a.*, u.nombre usuario_nombre, c.nombre c_nombre, c.apellidos c_apellidos FROM actividades a LEFT JOIN usuarios u ON u.id=a.usuario LEFT JOIN contactos c ON c.id=a.contacto_id WHERE inmueble_id=? ORDER BY COALESCE(a.fecha,a.creado) DESC'); $s->execute([$i['id']]);
+        r(['ok' => true, 'inmueble' => $i, 'propietario' => $i['propietario_id'] ? fila('contactos', (int)$i['propietario_id']) : null, 'actividades' => $s->fetchAll(), 'cruces' => crm_cruce_inmueble($i)]);
+
+    case 'guardar_inmueble':
+        $id = (int)($in['id'] ?? 0); $d = $in['datos'] ?? [];
+        $v = ['operacion' => crm_opcion($d['operacion'] ?? '', ['venta' => 1, 'alquiler' => 1], 'venta'), 'tipo' => crm_opcion($d['tipo'] ?? '', CRM_TIPOS_INM, 'piso'),
+            'estado' => crm_opcion($d['estado'] ?? '', CRM_ESTADOS_INM, 'captacion'), 'exclusiva' => crm_bool($d['exclusiva'] ?? 0), 'precio' => crm_int($d['precio'] ?? ''),
+            'valor_estimado' => crm_int($d['valor_estimado'] ?? ''), 'm2' => crm_int($d['m2'] ?? ''), 'hab' => crm_int($d['hab'] ?? ''), 'banos' => crm_int($d['banos'] ?? ''),
+            'planta' => crm_txt($d['planta'] ?? '', 10), 'conservacion' => crm_txt($d['conservacion'] ?? '', 30), 'zona' => crm_txt($d['zona'] ?? '', 120),
+            'direccion' => crm_txt($d['direccion'] ?? '', 200), 'rc' => strtoupper(crm_txt($d['rc'] ?? '', 20)), 'propietario_id' => crm_int($d['propietario_id'] ?? '') ?: null,
+            'responsable' => crm_int($d['responsable'] ?? ''), 'comision' => crm_txt($d['comision'] ?? '', 60), 'fin_encargo' => crm_fecha($d['fin_encargo'] ?? ''), 'descripcion' => crm_txt($d['descripcion'] ?? '', 8000)];
+        foreach (['ascensor', 'garaje', 'terraza', 'piscina', 'trastero', 'exterior'] as $k) $v[$k] = crm_bool($d[$k] ?? 0);
+        if ($v['propietario_id'] && !fila('contactos', $v['propietario_id'])) $v['propietario_id'] = null;
+        $id = escribir('inmuebles', $id, $v); crm_ref($id); crm_anotar($uid, 'inmueble guardado', '#' . $id); r(['ok' => true, 'id' => $id]);
+
+    case 'borrar_inmueble':
+        if (!$dir) fallo('Solo Dirección puede borrar inmuebles.', 403);
+        $p->prepare('DELETE FROM inmuebles WHERE id=?')->execute([(int)($in['id'] ?? 0)]); crm_anotar($uid, 'inmueble borrado', '#' . (int)($in['id'] ?? 0)); r(['ok' => true]);
+
+    case 'actividad':
+        $cid = crm_int($in['contacto_id'] ?? '') ?: null; $iid = crm_int($in['inmueble_id'] ?? '') ?: null;
+        if (!$cid && !$iid) fallo('Falta a quién va la actividad.');
+        $fecha = crm_fecha($in['fecha'] ?? ''); $hecha = $fecha && substr($fecha, 0, 10) >= date('Y-m-d') && empty($in['hecha']) ? 0 : 1;
+        $texto = crm_txt($in['texto'] ?? '', 5000); if ($texto === '') fallo('Escribe qué ha pasado o qué hay que hacer.');
+        $p->prepare('INSERT INTO actividades (creado,usuario,contacto_id,inmueble_id,tipo,texto,fecha,hecha) VALUES (?,?,?,?,?,?,?,?)')
+          ->execute([crm_ahora(), $uid, $cid, $iid, crm_opcion($in['tipo'] ?? '', CRM_ACTIVIDADES, 'nota'), $texto, $fecha, $hecha]);
+        if ($cid) { // tocar a un contacto nuevo lo pasa a «contactado»
+            $p->prepare('UPDATE contactos SET actualizado=?, etapa=CASE WHEN etapa=\'nuevo\' AND ? IN (\'llamada\',\'whatsapp\',\'email\',\'visita\') THEN \'contactado\' ELSE etapa END WHERE id=?')->execute([crm_ahora(), $in['tipo'] ?? '', $cid]);
+            if (!empty($in['siguiente'])) $p->prepare('UPDATE contactos SET proxima_accion=?, proxima_fecha=? WHERE id=?')->execute([crm_txt($in['siguiente'], 200), crm_fecha($in['siguiente_fecha'] ?? '') ?: date('Y-m-d', strtotime('+2 days')), $cid]);
+        }
+        r(['ok' => true]);
+
+    case 'hecha':
+        $p->prepare('UPDATE actividades SET hecha=1 WHERE id=?')->execute([(int)($in['id'] ?? 0)]); r(['ok' => true]);
+
+    case 'hecho_contacto': // la «próxima acción» del contacto está hecha
+        $id = (int)($in['id'] ?? 0); $c = fila('contactos', $id); if (!$c) fallo('No existe', 404);
+        $p->prepare('INSERT INTO actividades (creado,usuario,contacto_id,tipo,texto,hecha) VALUES (?,?,?,?,?,1)')->execute([crm_ahora(), $uid, $id, 'tarea', 'Hecho: ' . ($c['proxima_accion'] ?: 'seguimiento')]);
+        $p->prepare('UPDATE contactos SET proxima_accion=\'\', proxima_fecha=NULL, etapa=CASE WHEN etapa=\'nuevo\' THEN \'contactado\' ELSE etapa END, actualizado=? WHERE id=?')->execute([crm_ahora(), $id]);
+        r(['ok' => true]);
+
+    case 'tareas': r(['ok' => true, 'pendientes' => pendientes(date('Y-m-d'), 300)]);
+
+    case 'usuarios':
+        r(['ok' => true, 'usuarios' => $p->query('SELECT id,email,nombre,rol,activo,creado,ultimo FROM usuarios ORDER BY id')->fetchAll(), 'yo' => $uid, 'direccion' => $dir]);
+
+    case 'guardar_usuario':
+        if (!$dir) fallo('Solo Dirección gestiona el equipo.', 403);
+        $id = (int)($in['id'] ?? 0); $email = strtolower(crm_txt($in['email'] ?? '', 120)); $nombre = crm_txt($in['nombre'] ?? '', 80);
+        $rol = crm_opcion($in['rol'] ?? '', ['direccion' => 1, 'agente' => 1], 'agente'); $activo = crm_bool($in['activo'] ?? 1);
+        if ($id === $uid && ($rol !== 'direccion' || !$activo)) fallo('No puedes quitarte a ti mismo el acceso de Dirección.');
+        if (!$id) {
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $nombre === '') fallo('Pon nombre y correo.');
+            if (!clave_valida((string)($in['clave'] ?? ''))) fallo('La contraseña inicial necesita al menos 12 caracteres, con letras y números.');
+            $p->prepare('INSERT INTO usuarios (email,nombre,hash,rol,creado) VALUES (?,?,?,?,?)')->execute([$email, $nombre, password_hash((string)$in['clave'], PASSWORD_DEFAULT), $rol, crm_ahora()]);
+        } else {
+            $p->prepare('UPDATE usuarios SET nombre=COALESCE(NULLIF(?,\'\'),nombre), rol=?, activo=? WHERE id=?')->execute([$nombre, $rol, $activo, $id]);
+            if (!empty($in['clave'])) { if (!clave_valida((string)$in['clave'])) fallo('La contraseña necesita al menos 12 caracteres, con letras y números.'); $p->prepare('UPDATE usuarios SET hash=? WHERE id=?')->execute([password_hash((string)$in['clave'], PASSWORD_DEFAULT), $id]); }
+        }
+        crm_anotar($uid, 'usuario guardado', $email ?: '#' . $id); r(['ok' => true]);
+
+    case 'registro':
+        if (!$dir) fallo('Solo Dirección.', 403);
+        r(['ok' => true, 'registro' => $p->query('SELECT g.momento,g.accion,g.detalle,g.ip,u.nombre FROM registro g LEFT JOIN usuarios u ON u.id=g.usuario ORDER BY g.id DESC LIMIT 200')->fetchAll()]);
+    }
+    fallo('Orden desconocida');
+} catch (PDOException $e) {
+    error_log('CRM: ' . $e->getMessage());
+    fallo(str_contains($e->getMessage(), 'UNIQUE') ? 'Ese dato ya existe (correo o referencia repetidos).' : 'No se ha podido guardar. Inténtalo otra vez.', 500);
+}
+
+function clave_valida(string $c): bool { return mb_strlen($c) >= 12 && preg_match('/\pL/u', $c) && preg_match('/\d/', $c); }
+
+function listas(): array {
+    $us = crm_bd()->query('SELECT id,nombre FROM usuarios WHERE activo=1 ORDER BY nombre')->fetchAll(PDO::FETCH_KEY_PAIR);
+    return ['etapas' => CRM_ETAPAS, 'tipos' => CRM_TIPOS, 'origenes' => CRM_ORIGENES, 'estados_inm' => CRM_ESTADOS_INM, 'tipos_inm' => CRM_TIPOS_INM, 'actividades' => CRM_ACTIVIDADES, 'usuarios' => $us];
+}
+
+function fila(string $t, int $id): ?array { if (!in_array($t, ['contactos', 'inmuebles'], true)) return null; $s = crm_bd()->prepare("SELECT * FROM $t WHERE id=?"); $s->execute([$id]); return $s->fetch() ?: null; }
+
+function escribir(string $t, int $id, array $v): int {
+    $p = crm_bd(); $v['actualizado'] = crm_ahora();
+    if ($id && fila($t, $id)) {
+        $p->prepare("UPDATE $t SET " . implode(',', array_map(fn($k) => "$k=?", array_keys($v))) . ' WHERE id=?')->execute(array_merge(array_values($v), [$id]));
+        return $id;
+    }
+    $v['creado'] = crm_ahora();
+    $p->prepare("INSERT INTO $t (" . implode(',', array_keys($v)) . ') VALUES (' . implode(',', array_fill(0, count($v), '?')) . ')')->execute(array_values($v));
+    return (int)$p->lastInsertId();
+}
+
+function filtros(array $in, array $campos): array {
+    $w = []; $a = [];
+    $q = trim((string)($in['q'] ?? ''));
+    if ($q !== '') foreach (preg_split('/\s+/', mb_substr($q, 0, 100)) as $pal) {
+        $tel = preg_replace('/\D/', '', $pal);
+        $w[] = '(' . implode(' OR ', array_map(fn($c) => "$c LIKE ?", $campos)) . ($tel !== '' && strlen($tel) >= 3 && ($tc = array_values(array_filter($campos, fn($c) => str_ends_with($c, 'telefono')))[0] ?? '') !== '' ? " OR replace(replace($tc,' ',''),'+','') LIKE ?" : '') . ')';
+        foreach ($campos as $c) $a[] = '%' . $pal . '%';
+        if ($tel !== '' && strlen($tel) >= 3 && $tc !== '') $a[] = '%' . $tel . '%';
+    }
+    return [$w, $a];
+}
+
+// Lo que hay que hacer: próximas acciones de contactos y tareas con fecha, vencidas primero.
+function pendientes(string $hoy, int $lim): array {
+    $p = crm_bd();
+    $a = $p->query('SELECT \'contacto\' de, id contacto_id, NULL inmueble_id, NULL id, proxima_accion texto, proxima_fecha fecha, nombre, apellidos, telefono, etapa FROM contactos
+        WHERE proxima_fecha IS NOT NULL AND etapa NOT IN (\'cerrado\',\'perdido\')')->fetchAll();
+    $b = $p->query('SELECT \'tarea\' de, a.contacto_id, a.inmueble_id, a.id, a.tipo || \': \' || a.texto texto, a.fecha, c.nombre, c.apellidos, c.telefono, c.etapa, i.ref
+        FROM actividades a LEFT JOIN contactos c ON c.id=a.contacto_id LEFT JOIN inmuebles i ON i.id=a.inmueble_id WHERE a.hecha=0')->fetchAll();
+    $l = array_merge($a, $b);
+    usort($l, fn($x, $y) => strcmp((string)$x['fecha'], (string)$y['fecha']));
+    foreach ($l as &$x) $x['vencida'] = substr((string)$x['fecha'], 0, 10) < $hoy;
+    return array_slice($l, 0, $lim);
+}
+
+function exportar(): void {
+    if (!crm_es_https()) { http_response_code(403); exit; }
+    $u = crm_usuario(); if (!$u || $u['rol'] !== 'direccion') { http_response_code(403); exit('Solo Dirección'); }
+    $t = $_GET['exportar'] === 'inmuebles' ? 'inmuebles' : 'contactos';
+    crm_anotar((int)$u['id'], 'exportación', $t);
+    header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="crm-' . $t . '-' . date('Y-m-d') . '.csv"');
+    $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
+    $rows = crm_bd()->query("SELECT * FROM $t ORDER BY id")->fetchAll();
+    if ($rows) { fputcsv($o, array_keys($rows[0]), ';'); foreach ($rows as $row) fputcsv($o, array_map(fn($x) => is_string($x) && preg_match('/^[=+\-@]/', $x) ? "'" . $x : $x, $row), ';'); }
+    exit;
+}

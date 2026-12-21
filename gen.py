@@ -815,6 +815,7 @@ def main():
         shutil.rmtree(OUT)
     shutil.copytree(os.path.join(RAIZ, "common"), os.path.join(OUT, "assets"))
     shutil.copytree(os.path.join(RAIZ, "api"), os.path.join(OUT, "api"))
+    shutil.copytree(os.path.join(RAIZ, "crm"), os.path.join(OUT, "crm"))  # CRM privado (no se indexa)
     # datos de zonas para el valorador (sin inventar precios)
     precios = {"toledo": {"venta": Z.TOLEDO_VENTA, "alquiler": Z.TOLEDO_ALQUILER, "nombre": "Toledo"}}
     for d in Z.DISTRITOS:
@@ -875,7 +876,7 @@ def main():
             f.write(f"<url><loc>{BASE}{ruta}</loc><lastmod>{lm}</lastmod><priority>{pr}</priority></url>\n")
         f.write("</urlset>\n")
     with open(os.path.join(OUT, "robots.txt"), "w") as f:
-        f.write(f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {BASE}/sitemap.xml\n")
+        f.write(f"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /crm/\nSitemap: {BASE}/sitemap.xml\n")
     with open(os.path.join(OUT, "llms.txt"), "w", encoding="utf-8") as f:
         f.write(f"# {C.MARCA}\n\n> Inmobiliaria en Toledo capital y alrededores (La Sagra hasta Illescas y Seseña; Montes de Toledo). Compra, venta y alquiler de viviendas y valoración gratis online con datos de Catastro.\n\n"
                 f"- Oficina: {C.DIRECCION}, {C.CP} {C.CIUDAD}\n- Email: {C.EMAIL}\n- Valorador: {BASE}/valora-tu-vivienda/\n- Zonas: {BASE}/zonas/\n- Blog: {BASE}/blog/\n")

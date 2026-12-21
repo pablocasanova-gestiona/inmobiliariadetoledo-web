@@ -21,7 +21,7 @@ jobs:
       - name: Generar la web
         run: python3 gen.py prod
       - name: Comprobar PHP
-        run: for f in out-prod/api/*.php; do php -l "$f"; done
+        run: for f in out-prod/api/*.php out-prod/crm/*.php; do php -l "$f"; done
       - name: Dejar la web generada en la rama 'publicado' (historial continuo, sin forzar)
         run: |
           git config user.name "github-actions[bot]"
