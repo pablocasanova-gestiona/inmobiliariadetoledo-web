@@ -1,0 +1,32 @@
+<?php
+declare(strict_types=1);
+header('Content-Type: text/html; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Robots-Tag: noindex, nofollow');
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+$v = (string)@filemtime(__DIR__ . '/app.js') . @filemtime(__DIR__ . '/app.css');
+?><!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1E130D">
+<title>CRM · Inmobiliaria de Toledo</title>
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/crm/app.css?v=<?= htmlspecialchars($v) ?>">
+</head>
+<body>
+<header class="cab"><img src="/assets/img/logo.png" alt="Inmobiliaria de Toledo" class="cab-logo"><span class="cab-t">CRM</span><span id="yo" class="cab-yo"></span></header>
+<main id="app" aria-live="polite"><p class="cargando">Cargando…</p></main>
+<nav id="menu" class="menu" hidden>
+  <a href="#panel" data-v="panel">Panel</a>
+  <a href="#contactos" data-v="contactos">Contactos</a>
+  <a href="#inmuebles" data-v="inmuebles">Inmuebles</a>
+  <a href="#tareas" data-v="tareas">Tareas</a>
+  <a href="#equipo" data-v="equipo">Equipo</a>
+</nav>
+<div id="aviso" class="aviso" role="status" hidden></div>
+<script src="/crm/app.js?v=<?= htmlspecialchars($v) ?>"></script>
+</body>
+</html>

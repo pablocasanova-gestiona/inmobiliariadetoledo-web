@@ -1,4 +1,5 @@
 Options -Indexes
+DirectoryIndex index.html index.php
 AddDefaultCharset UTF-8
 AddCharset UTF-8 .txt .xml .css .js .json
 ErrorDocument 404 /404.html
@@ -11,6 +12,7 @@ RewriteCond %{HTTP_HOST} ^inmobiliariadetoledo\.com$ [NC]
 RewriteRule ^ http://www.inmobiliariadetoledo.com%{REQUEST_URI} [L,R=302]
 # Nada de ficheros internos de la API
 RewriteRule ^api/_ - [F,L]
+RewriteRule ^crm/_ - [F,L]
 </IfModule>
 
 <IfModule mod_headers.c>
