@@ -878,7 +878,7 @@ def main():
         f.write(f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {BASE}/sitemap.xml\n")
     with open(os.path.join(OUT, "llms.txt"), "w", encoding="utf-8") as f:
         f.write(f"# {C.MARCA}\n\n> Inmobiliaria en Toledo capital y alrededores (La Sagra hasta Illescas y Seseña; Montes de Toledo). Compra, venta y alquiler de viviendas y valoración gratis online con datos de Catastro.\n\n"
-                f"- Oficina: {C.DIRECCION}, {C.CP} {C.CIUDAD}\n- Email: {C.EMAIL}\n- Valorador: {BASE}/valora-tu-vivienda/\n- Zonas: {BASE}/zonas/\n")
+                f"- Oficina: {C.DIRECCION}, {C.CP} {C.CIUDAD}\n- Email: {C.EMAIL}\n- Valorador: {BASE}/valora-tu-vivienda/\n- Zonas: {BASE}/zonas/\n- Blog: {BASE}/blog/\n")
     shutil.copy(os.path.join(RAIZ, "htaccess.txt"), os.path.join(OUT, ".htaccess"))
     pagina("/404/", "Página no encontrada | Inmobiliaria de Toledo", "Página no encontrada.",
            '<section class="cab-zona"><h1>Esta página no existe</h1><p><a class="btn" href="/">Ir al inicio</a> <a class="btn" href="/valora-tu-vivienda/">Valorar mi vivienda</a></p></section>', indexar=False)
