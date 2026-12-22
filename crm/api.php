@@ -8,6 +8,7 @@ require __DIR__ . '/_guia.php';
 require __DIR__ . '/_proceso.php';
 require __DIR__ . '/_publicar.php';
 require __DIR__ . '/_alertas.php';
+require __DIR__ . '/_marketing.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -80,6 +81,9 @@ try {
     if ($no = perm_guardia($u, $acc, $in)) fallo($no, 403);
     $u['permisos'] = $u['rol'] === 'direccion' ? array_fill_keys(array_keys(CRM_PERMISOS), 1) : perm_matriz()[$u['rol']] ?? [];
 
+    if (str_starts_with($acc, 'mk_')) { // Marketing: puede tardar (sube vídeos a Meta), así que se suelta la sesión para no parar lo demás
+        session_write_close(); @set_time_limit(180); try { r(['ok' => true] + mk_api($acc, $in, $u)); } catch (MkError $e) { fallo($e->getMessage()); }
+    }
     switch ($acc) {
     case 'salir': crm_anotar($uid, 'salida'); if (!empty($_COOKIE['crm_rec'])) { $p->prepare('DELETE FROM accesos WHERE hash=?')->execute([hash('sha256', (string)$_COOKIE['crm_rec'])]); recuerdo_cookie('', 1); } $_SESSION = []; session_destroy(); r(['ok' => true]);
 

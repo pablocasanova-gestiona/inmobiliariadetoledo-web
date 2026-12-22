@@ -6,7 +6,7 @@ header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-$v = (string)@filemtime(__DIR__ . '/app.js') . @filemtime(__DIR__ . '/app.css');
+$v = (string)@filemtime(__DIR__ . '/app.js') . @filemtime(__DIR__ . '/app.css') . @filemtime(__DIR__ . '/marketing.js');
 ?><!doctype html>
 <html lang="es">
 <head>
@@ -30,10 +30,12 @@ $v = (string)@filemtime(__DIR__ . '/app.js') . @filemtime(__DIR__ . '/app.css');
   <a href="#inmuebles" data-v="inmuebles">Inmuebles</a>
   <a href="#tareas" data-v="tareas">Tareas</a>
   <a href="#mercado" data-v="mercado">Mercado</a>
+  <a href="#marketing" data-v="marketing" data-p="marketing">Marketing</a>
   <a href="#facturacion" data-v="facturacion" data-p="facturacion">Facturación</a>
   <a href="#equipo" data-v="equipo">Equipo</a>
 </nav>
 <div id="aviso" class="aviso" role="status" hidden></div>
+<script src="/crm/marketing.js?v=<?= htmlspecialchars($v) ?>"></script>
 <script src="/crm/app.js?v=<?= htmlspecialchars($v) ?>"></script>
 </body>
 </html>
