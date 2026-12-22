@@ -299,13 +299,24 @@ try {
 
     case 'subir_documento': // al subir el contrato el inmueble pasa solo a «En venta»
         $i = fila('inmuebles', (int)($in['inmueble_id'] ?? 0)); if (!$i) fallo('No existe', 404); $t = crm_opcion($in['tipo'] ?? '', DOC_TIPOS, 'otro');
-        $b = base64_decode(preg_replace('#^data:[^,]*,#', '', (string)($in['data'] ?? '')), true); $ext = !$b ? '' : (str_starts_with($b, '%PDF-') ? 'pdf' : (str_starts_with($b, "\xFF\xD8\xFF") ? 'jpg' : ''));
-        if ($ext === '' || strlen($b) > 11000000) fallo('Sube un PDF o una foto JPG de hasta 11 MB.');
-        $f = bin2hex(random_bytes(12)) . '.' . $ext; file_put_contents(pub_dir((int)$i['id'], 'documentos') . '/' . $f, $b);
-        $p->prepare('INSERT INTO documentos (inmueble_id,tipo,nombre,fichero,creado,usuario) VALUES (?,?,?,?,?,?)')->execute([$i['id'], $t, crm_txt($in['nombre'] ?? $f, 120), $f, crm_ahora(), $uid]); crm_anotar($uid, 'documento subido', $i['ref'] . ' · ' . $t); $m = 'Documento guardado.';
+        $dd = pub_dir((int)$i['id'], 'documentos'); $su = (string)($in['subida'] ?? ''); if (!preg_match('/^[a-f0-9]{32}$/', $su)) fallo('Falta el fichero.'); $tm = "$dd/$su.subiendo"; if (!is_file($tm)) fallo('No ha llegado el fichero. Inténtalo otra vez.');
+        $cab = (string)file_get_contents($tm, false, null, 0, 1024); $fin = (string)file_get_contents($tm, false, null, max(0, filesize($tm) - 2048)); if (!str_contains($cab, '%PDF-') || !str_contains($fin, '%%EOF')) { @unlink($tm); fallo('El fichero no es un PDF o ha llegado cortado. Inténtalo otra vez.'); }
+        $f = bin2hex(random_bytes(12)) . '.pdf'; rename($tm, "$dd/$f"); @chmod("$dd/$f", 0640); $nom = crm_txt($in['nombre'] ?? '', 120); if ($nom === '') $nom = $i['ref'] . ' ' . DOC_TIPOS[$t] . '.pdf';
+        $p->prepare('INSERT INTO documentos (inmueble_id,tipo,nombre,fichero,creado,usuario) VALUES (?,?,?,?,?,?)')->execute([$i['id'], $t, $nom, $f, crm_ahora(), $uid]); crm_anotar($uid, 'documento subido', $i['ref'] . ' · ' . $t); $m = DOC_TIPOS[$t] . ': guardado en PDF.';
         if (in_array($t, ['exclusiva', 'encargo'], true)) { $es = $i['operacion'] === 'alquiler' ? 'en_alquiler' : 'en_venta';
             $p->prepare('UPDATE inmuebles SET exclusiva=CASE WHEN ? THEN 1 ELSE exclusiva END, estado=CASE WHEN estado IN (\'captacion\',\'retirado\') THEN ? ELSE estado END, actualizado=? WHERE id=?')->execute([(int)($t === 'exclusiva'), $es, crm_ahora(), $i['id']]); proc_inmueble_estado((int)$i['id']); $m = 'Contrato guardado. Pasa a ' . mb_strtoupper(CRM_ESTADOS_INM[$es]) . '.'; }
         r(['ok' => true, 'mensaje' => $m]);
+
+    case 'subir_trozo': // los PDF llegan a trozos: así caben escrituras largas
+        $i = fila('inmuebles', (int)($in['inmueble_id'] ?? 0)); if (!$i) fallo('No existe', 404); $su = (string)($in['subida'] ?? ''); $n = (int)($in['n'] ?? -1); $b = base64_decode((string)($in['data'] ?? ''), true);
+        if (!preg_match('/^[a-f0-9]{32}$/', $su) || $n < 0 || !$b || strlen($b) > 3100000) fallo('Trozo no válido'); $dd = pub_dir((int)$i['id'], 'documentos'); $tm = "$dd/$su.subiendo";
+        if ($n === 0) foreach (glob("$dd/*.subiendo") ?: [] as $v) if (filemtime($v) < time() - 3600) @unlink($v); // restos de subidas cortadas
+        clearstatcache(); $ya = is_file($tm) ? filesize($tm) : 0; if ($ya !== $n * 3000000) fallo('La subida se ha cortado. Inténtalo otra vez.'); if ($ya + strlen($b) > 60000000) { @unlink($tm); fallo('El PDF pasa de 60 MB.'); }
+        file_put_contents($tm, $b, FILE_APPEND | LOCK_EX); r(['ok' => true]);
+
+    case 'letra_certificado':
+        $i = fila('inmuebles', (int)($in['inmueble_id'] ?? 0)); if (!$i) fallo('No existe', 404); $le = (string)($in['letra'] ?? ''); if (!isset(CERT[$le])) fallo('Letra no válida');
+        $p->prepare('UPDATE inmuebles SET certificado=?, actualizado=? WHERE id=?')->execute([$le, crm_ahora(), $i['id']]); r(['ok' => true]);
 
     case 'borrar_documento':
         $s = $p->prepare('SELECT * FROM documentos WHERE id=? AND inmueble_id=?'); $s->execute([(int)($in['id'] ?? 0), (int)($in['inmueble_id'] ?? 0)]); if ($x = $s->fetch()) { @unlink(pub_dir((int)$x['inmueble_id'], 'documentos') . '/' . $x['fichero']); $p->prepare('DELETE FROM documentos WHERE id=?')->execute([$x['id']]); crm_anotar($uid, 'documento borrado', $x['nombre']); }

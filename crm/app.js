@@ -85,10 +85,10 @@ async function arrancar() {
 }
 
 function ruta() {
-  const h = location.hash.slice(1) || 'panel', [v, id] = h.split('/');
+  const h = location.hash.slice(1) || 'panel', [v, id, sub] = h.split('/');
   document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('on', a.dataset.v === v || (v === 'c' && a.dataset.v === 'contactos') || ((v === 'i' || v === 'v') && a.dataset.v === 'inmuebles')));
   window.scrollTo(0, 0);
-  const f = { panel, contactos, c: () => fichaContacto(id), inmuebles, i: () => fichaInmueble(id), v: () => fichaValoracion(id), captura: () => captura(h.slice('captura/'.length)), tareas, equipo, mercado, captacion: () => proceso('vendedor'), compradores: () => proceso('comprador'), agenda, facturacion, marketing: () => marketing(id) }[v] || panel;
+  const f = { panel, contactos, c: () => fichaContacto(id), inmuebles, i: () => sub === 'doc' ? documentacionInm(id) : fichaInmueble(id), v: () => fichaValoracion(id), captura: () => captura(h.slice('captura/'.length)), tareas, equipo, mercado, captacion: () => proceso('vendedor'), compradores: () => proceso('comprador'), agenda, facturacion, marketing: () => marketing(id) }[v] || panel;
   Promise.resolve(f()).catch(er => { app.innerHTML = `<p class="error">${esc(er.message)}</p>`; });
 }
 
@@ -317,7 +317,7 @@ async function fichaInmueble(id) {
   const d = await api('inmueble', { id: +id }); const i = d.inmueble, p = d.propietario;
   const si = (k, t) => i[k] == 1 ? `<span class="eti">${t}</span>` : '';
   app.innerHTML = `<div class="ficha-cab"><h1>${esc(i.ref)} · ${esc(L.tipos_inm[i.tipo])} en ${esc(i.zona || '—')}</h1><span class="eti">${esc(L.estados_inm[i.estado])}</span>${i.exclusiva == 1 ? '<span class="eti e-cerrado">Exclusiva</span>' : ''}</div>
-  <p class="atajos"><button class="btn peq sec" id="editar">Editar ficha</button>${i.rc ? `<a class="btn peq sec" target="_blank" rel="noopener" href="https://www1.sedecatastro.gob.es/CYCBienInmueble/OVCConCiud.aspx?RefC=${encodeURIComponent(i.rc)}">Ver en Catastro</a>` : ''}</p>
+  <p class="atajos"><button class="btn peq sec" id="editar">Editar ficha</button>${i.rc ? `<a class="btn peq sec" target="_blank" rel="noopener" href="https://www1.sedecatastro.gob.es/CYCBienInmueble/OVCConCiud.aspx?RefC=${encodeURIComponent(i.rc)}">Ver en Catastro</a>` : ''}</p>${pestanasInm(i, d.publicacion, 'ficha')}
   <div class="dos"><div><div class="caja">
     <b>${i.operacion === 'alquiler' ? 'Alquiler' : 'Venta'}</b> · ${i.precio ? eur(i.precio) + (i.operacion === 'alquiler' ? '/mes' : '') : 'sin precio'}${i.valor_estimado ? ' · valor estimado ' + eur(i.valor_estimado) : ''}<br>
     ${esc(i.direccion)}${i.rc ? ' · RC ' + esc(i.rc) : ''}<br>
@@ -449,22 +449,17 @@ function cajaPublicar(i, d) {
   const listo = !d.falta.length;
   return `<h2>Fotos</h2><div class="fotos">${Array.from({ length: d.fotos }, (_, n) => `<figure><img src="/crm/documento.php?inm=${i.id}&foto=${n + 1}&v=${Date.now()}" alt="Foto ${n + 1}"><figcaption>${n ? `<button class="enlace" data-fport="${n + 1}">portada</button>` : '<b>Portada</b>'}<button class="enlace" data-fborra="${n + 1}">quitar</button></figcaption></figure>`).join('') || '<p class="nota">Sin fotos todavía.</p>'}</div>
   <p class="acciones"><label class="btn sec peq">+ Subir fotos<input type="file" id="fotosInm" accept="image/*" multiple hidden></label><button class="btn sec peq" id="autoc">✨ Completar lo que se pueda (Catastro y descripción)</button></p>
-  <h2>Contrato y documentos</h2><div class="caja">${d.documentos.map(x => `<p><a href="/crm/documento.php?id=${x.id}" target="_blank" rel="noopener">${esc(x.nombre)}</a> · ${esc(d.doc_tipos[x.tipo])} · ${fecha(x.creado)} ${puedo('inmuebles_borrar') ? `<button class="enlace" data-dborra="${x.id}">borrar</button>` : ''}</p>`).join('') || '<p class="nota">Al subir el contrato, el inmueble pasa solo a EN VENTA.</p>'}
-    <div class="barra"><select id="docTipo" aria-label="Tipo de documento">${opts(d.doc_tipos, 'exclusiva')}</select><label class="btn">Subir PDF o foto<input type="file" id="docF" accept="application/pdf,image/jpeg" hidden></label></div></div>
-  <h2>Publicar</h2><div class="caja ${listo ? 'compartir' : ''}">${listo ? '<p class="ok-txt">✔ Ficha completa y contrato subido.</p>' : `<div class="avisos"><b>Para poder publicar falta:</b> ${d.falta.map(esc).join(' · ')}</div>`}
+  <h2>Publicar</h2><div class="caja ${listo ? 'compartir' : ''}">${listo ? '<p class="ok-txt">✔ Ficha completa y contrato subido.</p>' : `<div class="avisos"><b>Para poder publicar falta:</b> ${d.falta.map(esc).join(' · ')}</div><p><a class="btn sec peq" href="#i/${i.id}/doc">Subir contrato y documentos</a></p>`}
     ${d.portales.map(p => { const x = p.publicado; return `<div class="portal"><b>${esc(p.nombre)}</b><span>${!x ? 'No publicado' : p.clave === 'web' ? `<a href="/inmueble/${esc(i.ref)}/" target="_blank">Publicado: ver el anuncio</a>` : x.enlace ? `<a href="${esc(x.enlace)}" target="_blank" rel="noopener">Publicado: ver el anuncio</a>` : `Pendiente de subir a mano <input data-enl="${esc(p.clave)}" type="url" placeholder="Pega el enlace del anuncio">`}</span>
       <button class="btn peq ${x ? 'mal' : ''}" data-pub="${esc(p.clave)}" data-a="${x ? 0 : 1}" ${!puedo('publicar') || (!x && !listo) ? 'disabled' : ''}>${x ? 'No publicar' : 'Publicar'}</button></div>`; }).join('')}
     <p class="nota">WEB se publica al momento. Los demás portales aún no están conectados: se marcan, se suben a mano y se pega el enlace.</p></div>`;
 }
 function engancharPublicar(i, d) {
   const va = async f => { try { const r = await f(); aviso(r.mensaje || 'Hecho'); fichaInmueble(i.id); } catch (er) { aviso(er.message, 1); } }; const I = { inmueble_id: i.id };
-  const leer = f => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(f); });
   $('#fotosInm').onchange = async ev => { let n = 0; for (const f of ev.target.files) try { aviso('Subiendo foto ' + (++n) + '…'); await api('subir_foto_inm', { ...I, data: await reducir(f) }); } catch (er) { aviso(er.message, 1); break; } fichaInmueble(i.id); };
   $('#autoc').onclick = () => va(() => api('autocompletar', I));
-  $('#docF').onchange = ev => { const f = ev.target.files[0]; if (f) va(async () => api('subir_documento', { ...I, tipo: $('#docTipo').value, nombre: f.name, data: await leer(f) })); };
   app.querySelectorAll('[data-fport]').forEach(b => b.onclick = () => va(() => api('portada_foto_inm', { ...I, n: +b.dataset.fport })));
   app.querySelectorAll('[data-fborra]').forEach(b => b.onclick = () => { if (confirm('¿Quitar esta foto?')) va(() => api('borrar_foto_inm', { ...I, n: +b.dataset.fborra })); });
-  app.querySelectorAll('[data-dborra]').forEach(b => b.onclick = () => { if (confirm('¿Borrar este documento? No se puede deshacer.')) va(() => api('borrar_documento', { ...I, id: +b.dataset.dborra })); });
   app.querySelectorAll('[data-pub]').forEach(b => b.onclick = () => va(() => api('publicar', { ...I, portal: b.dataset.pub, valor: +b.dataset.a })));
   app.querySelectorAll('[data-enl]').forEach(x => x.onchange = () => va(() => api('enlace_portal', { ...I, portal: x.dataset.enl, enlace: x.value })));
 }
