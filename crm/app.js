@@ -557,6 +557,19 @@ async function serieZona(clave, nombre) {
   <div class="tabla"><table><tr><th>Mes</th><th>€/m²</th><th>Fuente</th></tr>${d.puntos.map(p => `<tr><td>${esc(p.mes)}</td><td>${Number(p.eur_m2).toLocaleString('es-ES')}</td><td>${esc(p.fuente)}</td></tr>`).join('') || '<tr><td colspan="3">Sin datos</td></tr>'}</table></div>
   <form id="fserie" class="mt"><div class="rejilla"><label>Fuente<select name="fuente"><option value="notariado">Notariado (compraventas)</option><option value="idealista">idealista (oferta)</option><option value="otra">Otra</option></select></label></div>
   <label>Pega aquí los meses<textarea name="texto" rows="8" placeholder="05/2026  2.090&#10;06/2026  2.110&#10;junio 2026 2.110 €/m²"></textarea></label><div class="acciones"><button class="btn">Guardar meses</button></div></form></div>`;
+  const nt = (await api('notariado', { zona: clave })).datos || {};
+  z.insertAdjacentHTML('beforeend', `<div class="caja"><h2>Datos del Notariado · ${esc(nombre)}</h2><p class="nota">Cópialos del <a href="https://penotariado.com/inmobiliario/" target="_blank" rel="noopener">Portal Estadístico del Notariado</a> (busca el municipio o el código postal). Salen en el informe como página «Lo que dicen las escrituras». Deja en blanco lo que no tengas.</p>
+  <form id="fnot"><div class="rejilla">
+    <label>Periodo de los datos<input name="periodo" value="${esc(nt.periodo || '')}" placeholder="Últimos 12 meses a noviembre 2026"></label>
+    <label>Ámbito consultado<input name="ambito" value="${esc(nt.ambito || '')}" placeholder="Toledo · CP 45005"></label>
+    <label>Compraventas<input name="compraventas" inputmode="numeric" value="${esc(nt.compraventas || '')}"></label>
+    <label>Precio medio €/m²<input name="eur_m2" inputmode="numeric" value="${esc(nt.eur_m2 || '')}"></label>
+    <label>Superficie media m²<input name="superficie" inputmode="numeric" value="${esc(nt.superficie || '')}"></label>
+    <label>Importe medio €<input name="importe_medio" inputmode="numeric" value="${esc(nt.importe_medio || '')}"></label>
+    <label>% con préstamo hipotecario<input name="pct_hipoteca" inputmode="decimal" value="${esc(nt.pct_hipoteca ?? '')}"></label>
+    <label>Préstamo medio €<input name="prestamo_medio" inputmode="numeric" value="${esc(nt.prestamo_medio || '')}"></label>
+  </div><div class="acciones"><button class="btn">Guardar datos del Notariado</button></div></form></div>`);
+  $('#fnot').onsubmit = async ev => { ev.preventDefault(); try { await api('guardar_notariado', { zona: clave, datos: datosForm(ev.target) }); aviso('Datos del Notariado guardados'); } catch (er) { aviso(er.message, 1); } };
   $('#fserie').onsubmit = async ev => { ev.preventDefault(); try { const r = await api('pegar_serie', { zona: clave, fuente: ev.target.fuente.value, texto: ev.target.texto.value }); aviso(r.n + ' meses guardados'); mercado().then(() => serieZona(clave, nombre)); } catch (er) { aviso(er.message, 1); } };
   z.scrollIntoView();
 }

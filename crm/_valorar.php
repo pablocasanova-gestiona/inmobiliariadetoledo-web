@@ -356,3 +356,14 @@ function val_zonas_lista(): array {
     $f = dirname(__DIR__) . '/api/precios.json'; $d = is_file($f) ? json_decode((string)file_get_contents($f), true) : null;
     return $d ? array_map(fn($k, $z) => ['clave' => $k, 'nombre' => $z['nombre'], 'venta' => $z['venta']], array_keys($d['zonas']), $d['zonas']) : [];
 }
+
+// Datos del Portal Estadístico del Notariado por zona (se copian a mano del portal público: no tiene API).
+function val_tabla_notariado(PDO $p): void {
+    $p->exec('CREATE TABLE IF NOT EXISTS zona_notariado (zona TEXT PRIMARY KEY, periodo TEXT NOT NULL, compraventas INTEGER, eur_m2 INTEGER, superficie INTEGER,
+        importe_medio INTEGER, pct_hipoteca REAL, prestamo_medio INTEGER, ambito TEXT NOT NULL DEFAULT \'\', actualizado TEXT NOT NULL)');
+}
+function val_notariado(?array $zona): ?array {
+    if (!$zona || empty($zona['clave'])) return null; $p = crm_bd(); val_tabla_notariado($p);
+    foreach ([$zona['clave'], 'toledo'] as $k) { $s = $p->prepare('SELECT * FROM zona_notariado WHERE zona=?'); $s->execute([$k]); if ($r = $s->fetch()) return $r + ['propia' => $k === $zona['clave']]; }
+    return null;
+}
