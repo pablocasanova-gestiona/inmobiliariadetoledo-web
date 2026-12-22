@@ -53,7 +53,7 @@ try {
 
     // ---------- con sesión ----------
     $u = crm_usuario(); if (!$u) fallo('Tu sesión ha terminado. Vuelve a entrar.', 401);
-    $uid = (int)$u['id']; $dir = $u['rol'] === 'direccion'; $p = crm_bd(); val_tablas($p);
+    $uid = (int)$u['id']; $dir = $u['rol'] === 'direccion'; $p = crm_bd(); val_tablas($p); val_tablas_extra($p);
 
     switch ($acc) {
     case 'salir': crm_anotar($uid, 'salida'); $_SESSION = []; session_destroy(); r(['ok' => true]);
@@ -203,7 +203,71 @@ try {
 
     case 'valoracion':
         $d = val_datos((int)($in['id'] ?? 0)); if (!$d) fallo('No existe', 404);
-        r(['ok' => true] + $d + ['fuentes' => VAL_FUENTES, 'minimo' => VAL_MIN_TESTIGOS, 'zona' => val_zona($d['inmueble'])]);
+        $z = val_zona($d['inmueble']);
+        r(['ok' => true] + $d + ['fuentes' => VAL_FUENTES, 'minimo' => VAL_MIN_TESTIGOS, 'zona' => $z, 'fotos' => val_fotos((int)$d['valoracion']['id']),
+            'tendencia' => val_tendencia($z, $d['inmueble']), 'catastro' => json_decode((string)$d['valoracion']['catastro'], true)]);
+
+    case 'catastro_valoracion':
+        $vid = (int)($in['id'] ?? 0); $d = val_datos($vid); if (!$d) fallo('No existe', 404);
+        $rc = (string)($in['rc'] ?? $d['inmueble']['rc']);
+        try { $c = val_catastro($rc); } catch (Throwable $e) { fallo($e->getMessage()); }
+        if (!empty($c['varios']) && empty($c['m2'])) r(['ok' => true, 'varios' => $c['varios']]);
+        if (!empty($c['lat'])) { $c['mapa'] = (bool)val_mapa((float)$c['lat'], (float)$c['lon'], 'parcela'); } // se genera ahora para que el informe no espere
+        $p->prepare('UPDATE valoraciones SET catastro=?, actualizado=? WHERE id=?')->execute([json_encode($c, JSON_UNESCAPED_UNICODE), crm_ahora(), $vid]);
+        $p->prepare('UPDATE inmuebles SET rc=?, m2=COALESCE(?, m2), ano=COALESCE(?, ano), direccion=CASE WHEN direccion=\'\' THEN ? ELSE direccion END, actualizado=? WHERE id=?')
+          ->execute([$c['rc'], $c['m2'] ?? null, $c['ano'] ?? null, $c['direccion'] ?? '', crm_ahora(), $d['inmueble']['id']]);
+        r(['ok' => true, 'catastro' => $c]);
+
+    case 'valor_catastral':
+        $p->prepare('UPDATE valoraciones SET valor_catastral=? WHERE id=?')->execute([crm_int($in['valor'] ?? ''), (int)($in['id'] ?? 0)]); r(['ok' => true]);
+
+    case 'subir_foto':
+        $vid = (int)($in['id'] ?? 0); if (!val_datos($vid)) fallo('No existe', 404);
+        if (count(val_fotos($vid)) >= 16) fallo('Como mucho 16 fotos por informe.');
+        $b = base64_decode(preg_replace('#^data:image/jpeg;base64,#', '', (string)($in['data'] ?? '')), true);
+        if (!$b || strlen($b) > 2500000 || substr($b, 0, 3) !== "\xFF\xD8\xFF") fallo('La foto no es válida (solo JPEG de hasta 2,5 MB).');
+        if (function_exists('imagecreatefromstring') && !@imagecreatefromstring($b)) fallo('La foto está dañada.');
+        $dirf = val_dir_fotos($vid); $lk = fopen($dirf . '/.lock', 'c'); flock($lk, LOCK_EX); // nada de pisarse con otra subida o con el cambio de portada
+        $n = 1; foreach (val_fotos($vid) as $f) $n = max($n, (int)$f + 1);
+        file_put_contents($dirf . '/' . str_pad((string)$n, 3, '0', STR_PAD_LEFT) . '.jpg', $b); flock($lk, LOCK_UN); r(['ok' => true, 'fotos' => val_fotos($vid)]);
+
+    case 'borrar_foto':
+        $vid = (int)($in['id'] ?? 0); $f = basename((string)($in['foto'] ?? ''));
+        if (preg_match('/^\d{3}\.jpg$/', $f)) @unlink(val_dir_fotos($vid) . '/' . $f); r(['ok' => true, 'fotos' => val_fotos($vid)]);
+
+    case 'portada_foto': // la elegida pasa a ser la primera
+        $vid = (int)($in['id'] ?? 0); $f = basename((string)($in['foto'] ?? '')); $dirf = val_dir_fotos($vid); $lk = fopen($dirf . '/.lock', 'c'); flock($lk, LOCK_EX);
+        $orden = val_fotos($vid);
+        if (preg_match('/^\d{3}\.jpg$/', $f) && in_array($f, $orden, true)) {
+            $orden = array_merge([$f], array_values(array_diff($orden, [$f]))); // la elegida primero, el resto en su orden
+            foreach ($orden as $i => $x) rename("$dirf/$x", sprintf('%s/t%03d.jpg', $dirf, $i + 1));
+            foreach (glob("$dirf/t*.jpg") ?: [] as $x) rename($x, "$dirf/" . substr(basename($x), 1));
+        }
+        r(['ok' => true, 'fotos' => val_fotos($vid)]);
+
+    case 'mercado':
+        $l = val_zonas_lista();
+        $s = $p->query('SELECT zona, fuente, COUNT(*) n, MAX(mes) ultimo FROM serie_precios GROUP BY zona, fuente')->fetchAll();
+        foreach ($l as &$z) $z['series'] = array_values(array_filter($s, fn($x) => $x['zona'] === $z['clave']));
+        r(['ok' => true, 'zonas' => $l]);
+
+    case 'serie':
+        $zc = (string)($in['zona'] ?? '');
+        $s = $p->prepare('SELECT mes, eur_m2, fuente FROM serie_precios WHERE zona=? ORDER BY mes'); $s->execute([$zc]);
+        $z = array_values(array_filter(val_zonas_lista(), fn($x) => $x['clave'] === $zc))[0] ?? null;
+        r(['ok' => true, 'puntos' => $s->fetchAll(), 'tendencia' => $z ? val_tendencia($z + ['nombre' => $z['nombre']], ['zona' => $z['nombre']]) : null]);
+
+    case 'pegar_serie':
+        $zc = (string)($in['zona'] ?? ''); $fu = crm_opcion($in['fuente'] ?? '', ['notariado' => 1, 'idealista' => 1, 'otra' => 1], 'otra');
+        if (!in_array($zc, array_column(val_zonas_lista(), 'clave'), true)) fallo('Zona desconocida.');
+        $l = val_leer_serie((string)($in['texto'] ?? '')); if (!$l) fallo('No he encontrado meses con su precio. Pon una línea por mes: «11/2026  2.191».');
+        $s = $p->prepare('INSERT INTO serie_precios VALUES (?,?,?,?) ON CONFLICT(zona,mes,fuente) DO UPDATE SET eur_m2=excluded.eur_m2');
+        foreach ($l as $m => $v) $s->execute([$zc, $m, $v, $fu]);
+        crm_anotar($uid, 'serie de precios', "$zc $fu " . count($l) . ' meses'); r(['ok' => true, 'n' => count($l)]);
+
+    case 'borrar_serie':
+        if (!$dir) fallo('Solo Dirección.', 403);
+        $p->prepare('DELETE FROM serie_precios WHERE zona=? AND fuente=?')->execute([(string)($in['zona'] ?? ''), (string)($in['fuente'] ?? '')]); r(['ok' => true]);
 
     case 'guardar_valoracion':
         $vid = (int)($in['id'] ?? 0); $d = val_datos($vid); if (!$d) fallo('No existe', 404);
@@ -262,7 +326,8 @@ try {
         $vid = (int)($in['id'] ?? 0); $d = val_datos($vid); if (!$d) fallo('No existe', 404);
         if (!$d['calculo']['valor']) fallo('Todavía no hay valor: faltan testigos o los metros de la vivienda.');
         if (!$d['calculo']['suficiente'] && empty($in['provisional'])) r(['ok' => false, 'pocos' => true, 'error' => 'Hay ' . $d['calculo']['n'] . ' testigos válidos y el informe completo pide al menos ' . VAL_MIN_TESTIGOS . '.']);
-        $d['zona'] = val_zona($d['inmueble']); $d['agente'] = $u; $d['emitida'] = crm_ahora();
+        $d['zona'] = val_zona($d['inmueble']); $d['agente'] = $u; $d['emitida'] = crm_ahora(); $d['tendencia'] = val_tendencia($d['zona'], $d['inmueble']);
+        $d['zonas'] = val_zonas_lista(); unset($d['agente']['clave'], $d['agente']['hash']);
         $tok = $d['valoracion']['token'] ?: bin2hex(random_bytes(16));
         $p->prepare('UPDATE valoraciones SET estado=\'emitida\', emitida=?, instantanea=?, token=? WHERE id=?')->execute([$d['emitida'], json_encode($d, JSON_UNESCAPED_UNICODE), $tok, $vid]);
         crm_anotar($uid, 'informe de valoración emitido', '#' . $vid); r(['ok' => true, 'token' => $tok]);

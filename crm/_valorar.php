@@ -221,3 +221,138 @@ function val_sugerir(int $vid, int $uid): int {
     }
     return $n;
 }
+
+// ======================= Ampliación del informe (dic 2026) =======================
+function val_tablas_extra(PDO $p): void {
+    $cols = array_column($p->query('PRAGMA table_info(valoraciones)')->fetchAll(), 'name');
+    foreach (['catastro' => 'TEXT', 'valor_catastral' => 'INTEGER', 'vistas' => 'INTEGER NOT NULL DEFAULT 0', 'ultima_vista' => 'TEXT'] as $c => $t)
+        if (!in_array($c, $cols, true)) $p->exec("ALTER TABLE valoraciones ADD COLUMN $c $t");
+    $p->exec('CREATE TABLE IF NOT EXISTS serie_precios (zona TEXT NOT NULL, mes TEXT NOT NULL, eur_m2 INTEGER NOT NULL, fuente TEXT NOT NULL, PRIMARY KEY (zona, mes, fuente))');
+    $p->exec('CREATE TABLE IF NOT EXISTS informe_visitas (valoracion_id INTEGER NOT NULL, momento TEXT NOT NULL, ip TEXT, formato TEXT)');
+    // Punto de partida de la serie: el informe de precios publicado que ya usa la web (sin inventar nada).
+    $f = dirname(__DIR__) . '/api/precios.json';
+    if (is_file($f) && ($d = json_decode((string)file_get_contents($f), true)) && preg_match('/(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+(\d{4})/i', (string)$d['fuente'], $m)) {
+        $mes = sprintf('%s-%02d', $m[2], array_search(strtolower($m[1]), ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']));
+        $s = $p->prepare('INSERT OR IGNORE INTO serie_precios VALUES (?,?,?,?)');
+        foreach ($d['zonas'] as $k => $z) if (!empty($z['venta'])) $s->execute([$k, $mes, (int)$z['venta'], 'idealista']);
+    }
+}
+
+function val_http(string $url, int $t = 12): ?string {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $t, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_USERAGENT => 'InmobiliariaDeToledo/1.0 (+https://www.inmobiliariadetoledo.com)']);
+    $r = curl_exec($ch); $c = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    return ($r === false || $c >= 400) ? null : (string)$r;
+}
+
+// Datos públicos de Catastro por referencia: superficie, año, uso, parcela, participación y coordenadas.
+function val_catastro(string $rc): array {
+    $rc = preg_replace('/[^0-9A-Z]/', '', strtoupper($rc));
+    if (strlen($rc) < 14) throw new InvalidArgumentException('La referencia catastral tiene que tener 20 caracteres (o al menos los 14 primeros).');
+    $out = ['rc' => $rc, 'consultado' => date('c')];
+    $j = json_decode((string)val_http('https://ovc.catastro.meh.es/OVCServWeb/OVCWcfCallejero/COVCCallejero.svc/json/Consulta_DNPRC?' . http_build_query(['RefCat' => $rc])), true);
+    $res = $j['consulta_dnprcResult'] ?? [];
+    $bi = $res['bico']['bi'] ?? null;
+    if (!$bi && !empty($res['lrcdnp']['rcdnp'])) { // referencia de parcela con varios inmuebles: no se elige uno al azar
+        $l = isset($res['lrcdnp']['rcdnp'][0]) ? $res['lrcdnp']['rcdnp'] : [$res['lrcdnp']['rcdnp']];
+        $out['varios'] = array_map(fn($x) => ['rc' => implode('', $x['rc'] ?? []), 'direccion' => $x['dt']['locs']['lous']['lourb']['loint'] ?? null, 'uso' => $x['debi']['luso'] ?? '', 'm2' => isset($x['debi']['sfc']) ? (int)str_replace('.', '', (string)$x['debi']['sfc']) : null], array_slice($l, 0, 60));
+    }
+    if ($bi) {
+        $d = $bi['debi'] ?? [];
+        $out += ['direccion' => $bi['ldt'] ?? '', 'uso' => $d['luso'] ?? '', 'm2' => isset($d['sfc']) ? (int)str_replace('.', '', (string)$d['sfc']) : null,
+            'ano' => isset($d['ant']) ? (int)$d['ant'] : null, 'participacion' => isset($d['cpt']) ? (string)$d['cpt'] : null,
+            'planta' => $bi['dt']['locs']['lous']['lourb']['loint']['pt'] ?? '', 'suelo' => isset($res['bico']['finca']['dff']['ss']) ? (int)str_replace('.', '', (string)$res['bico']['finca']['dff']['ss']) : null];
+        $cons = $res['bico']['lcons'] ?? []; if (isset($cons['cons'])) $cons = $cons['cons']; $cons = isset($cons[0]) ? $cons : ($cons ? [$cons] : []); // Catastro lo da como lista directa
+        $out['construcciones'] = array_slice(array_map(fn($c) => ['uso' => $c['lcd'] ?? '', 'm2' => isset($c['dfcons']['stl']) ? (int)str_replace('.', '', (string)$c['dfcons']['stl']) : null, 'planta' => $c['dt']['lourb']['loint']['pt'] ?? ''], $cons), 0, 12);
+    }
+    $x = val_http('https://ovc.catastro.meh.es/ovcservweb/OVCSWLocalizacionRC/OVCCoordenadas.asmx/Consulta_CPMRC?' . http_build_query(['Provincia' => '', 'Municipio' => '', 'SRS' => 'EPSG:4326', 'RC' => substr($rc, 0, 14)]));
+    if ($x && preg_match('#<xcen>([-\d.]+)</xcen>\s*<ycen>([-\d.]+)</ycen>#', $x, $m)) { $out['lon'] = (float)$m[1]; $out['lat'] = (float)$m[2]; }
+    if (empty($out['m2']) && empty($out['varios']) && empty($out['lat'])) throw new RuntimeException('Catastro no ha devuelto datos para esa referencia. Revísala o inténtalo en un rato.');
+    return $out;
+}
+
+// Imagen de mapa (plano catastral sobre foto aérea del PNOA, o solo foto aérea), guardada en caché.
+function val_mapa(float $lat, float $lon, string $capa, int $w = 900, int $h = 520): ?string {
+    $dir = crm_privado() . '/cache-mapas'; if (!is_dir($dir)) @mkdir($dir, 0750, true);
+    $f = $dir . '/' . sha1("$lat,$lon,$capa,$w,$h") . '.png';
+    if (is_file($f) && filesize($f) > 1000) return $f;
+    $dy = $capa === 'zona' ? 0.0040 : 0.0011; $dx = $dy * ($w / $h) / cos(deg2rad($lat));
+    $bbox = implode(',', [$lon - $dx, $lat - $dy, $lon + $dx, $lat + $dy]);
+    $orto = val_http('https://www.ign.es/wms-inspire/pnoa-ma?' . http_build_query(['SERVICE' => 'WMS', 'VERSION' => '1.1.1', 'REQUEST' => 'GetMap', 'LAYERS' => 'OI.OrthoimageCoverage', 'STYLES' => '', 'SRS' => 'EPSG:4326', 'BBOX' => $bbox, 'WIDTH' => $w, 'HEIGHT' => $h, 'FORMAT' => 'image/jpeg']), 20);
+    $cat = $capa === 'zona' ? null : val_http('https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx?' . http_build_query(['SERVICE' => 'WMS', 'VERSION' => '1.1.1', 'REQUEST' => 'GetMap', 'LAYERS' => 'Catastro', 'STYLES' => '', 'SRS' => 'EPSG:4326', 'BBOX' => $bbox, 'WIDTH' => $w, 'HEIGHT' => $h, 'FORMAT' => 'image/png', 'TRANSPARENT' => 'TRUE']), 20);
+    if (!function_exists('imagecreatefromstring')) { if ($orto) { file_put_contents($f, $orto); return $f; } return null; }
+    $base = $orto ? @imagecreatefromstring($orto) : null;
+    if (!$base) { if ($cat && ($ci = @imagecreatefromstring($cat))) { imagepng($ci, $f); return $f; } return null; }
+    if ($cat && ($ci = @imagecreatefromstring($cat))) { imagealphablending($base, true); imagecopy($base, $ci, 0, 0, 0, 0, $w, $h); }
+    $rojo = imagecolorallocate($base, 198, 11, 18); $bl = imagecolorallocate($base, 255, 255, 255);
+    $cx = intdiv($w, 2); $cy = intdiv($h, 2);
+    imagefilledellipse($base, $cx, $cy, 26, 26, $bl); imagefilledellipse($base, $cx, $cy, 18, 18, $rojo);
+    imagepng($base, $f, 6); return $f;
+}
+
+// Fotos de la vivienda (solo JPEG ya reducido en el navegador).
+function val_dir_fotos(int $vid): string { $d = crm_privado() . '/fotos-valoraciones/' . $vid; if (!is_dir($d)) @mkdir($d, 0750, true); return $d; }
+function val_fotos(int $vid): array {
+    $d = crm_privado() . '/fotos-valoraciones/' . $vid; if (!is_dir($d)) return [];
+    $l = glob($d . '/*.jpg') ?: []; natsort($l); return array_values(array_map('basename', $l));
+}
+
+// Serie mensual de €/m² de una zona y su tendencia. Prioridad: Notariado > idealista > otras > banco de testigos propio.
+function val_tendencia(?array $zona, array $inm): ?array {
+    $p = crm_bd(); $serie = []; $fuente = '';
+    if ($zona && !empty($zona['clave'])) {
+        foreach (['notariado' => 'Portal Estadístico del Notariado (precios de compraventa)', 'idealista' => 'Informes de precios de idealista (oferta)', 'otra' => 'Otra fuente'] as $fu => $nom) {
+            $s = $p->prepare('SELECT mes, eur_m2 FROM serie_precios WHERE zona=? AND fuente=? ORDER BY mes'); $s->execute([$zona['clave'], $fu]);
+            $r = $s->fetchAll(PDO::FETCH_KEY_PAIR); if (count($r) >= 3) { $serie = $r; $fuente = $nom; break; }
+        }
+    }
+    if (count($serie) < 3) { // banco de testigos propio: mediana mensual (mín. 3 testigos por mes)
+        $z = crm_norm((string)($inm['zona'] ?? '')); $meses = [];
+        if ($z !== '') foreach ($p->query('SELECT fecha, precio, m2, zona, direccion FROM testigos')->fetchAll() as $t)
+            if (str_contains(crm_norm($t['zona'] . ' ' . $t['direccion']), $z) && $t['fecha']) $meses[substr($t['fecha'], 0, 7)][] = $t['precio'] / max(1, $t['m2']);
+        ksort($meses); $r = [];
+        foreach ($meses as $m => $v) if (count($v) >= 3) $r[$m] = (int)round(val_mediana($v));
+        if (count($r) >= 3) { $serie = $r; $fuente = 'Banco de testigos de Inmobiliaria de Toledo (mediana mensual)'; }
+    }
+    if (count($serie) < 2) return $serie ? ['puntos' => $serie, 'fuente' => $fuente, 'suficiente' => false] : null;
+    $serie = array_slice($serie, -24, null, true); $k = array_keys($serie); $v = array_values($serie); $n = count($v);
+    $dir = function ($a, $b) { $c = ($b - $a) / max(1, $a); return $c > 0.0025 ? 'sube' : ($c < -0.0025 ? 'baja' : 'estable'); };
+    $ult = $dir($v[$n - 2], $v[$n - 1]); $racha = 1;
+    for ($i = $n - 2; $i >= 1; $i--) { if ($dir($v[$i - 1], $v[$i]) === $ult) $racha++; else break; }
+    $var = fn($m) => $n > $m ? round(($v[$n - 1] / $v[$n - 1 - $m] - 1) * 100, 1) : null;
+    $desde = $v[$n - 1 - $racha] ?? $v[0];
+    return ['puntos' => $serie, 'fuente' => $fuente, 'suficiente' => $n >= 3, 'direccion' => $ult, 'racha' => $racha,
+        'var_racha' => round(($v[$n - 1] / max(1, $desde) - 1) * 100, 1), 'var3' => $var(3), 'var6' => $var(6), 'var12' => $var(12),
+        'ultimo_mes' => end($k), 'ultimo' => end($v)];
+}
+
+// Lee una serie pegada: líneas «mes valor» (mes como 2026-11, 11/2026, nov 2026 o noviembre 2026).
+function val_leer_serie(string $txt): array {
+    $mm = ['ene' => 1, 'feb' => 2, 'mar' => 3, 'abr' => 4, 'may' => 5, 'jun' => 6, 'jul' => 7, 'ago' => 8, 'sep' => 9, 'oct' => 10, 'nov' => 11, 'dic' => 12];
+    $out = [];
+    foreach (preg_split('/\r?\n/', $txt) as $l) {
+        $l = crm_norm($l); $mes = null;
+        if (preg_match('/(\d{4})[-\/](\d{1,2})\b/', $l, $m)) $mes = sprintf('%04d-%02d', $m[1], $m[2]);
+        elseif (preg_match('/\b(\d{1,2})[-\/](\d{4})/', $l, $m)) $mes = sprintf('%04d-%02d', $m[2], $m[1]);
+        elseif (preg_match('/\b(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*\.?\s*(de\s*)?(\d{4})/', $l, $m)) $mes = sprintf('%04d-%02d', $m[3], $mm[$m[1]]);
+        if (!$mes) continue;
+        $resto = preg_replace('/^.*?(\d{4}[-\/]\d{1,2}|\d{1,2}[-\/]\d{4}|(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*\.?\s*(de\s*)?\d{4})/', '', $l);
+        if (!preg_match('/(\d{1,2}\.\d{3}|\d{3,5})(?:,\d+)?\s*(€|eur)?/', $resto, $m)) continue;
+        $val = (int)str_replace('.', '', $m[1]); if ($val >= 200 && $val <= 20000) $out[$mes] = $val;
+    }
+    ksort($out); return $out;
+}
+
+// URL de la página de la web para la zona (para llevar tráfico desde el informe).
+function val_url_zona(?array $zona): ?string {
+    if (!$zona || empty($zona['clave'])) return null;
+    if ($zona['clave'] === 'toledo') return '/venta-viviendas/toledo/';
+    if (str_starts_with($zona['clave'], 'toledo/')) return '/venta-viviendas/' . $zona['clave'] . '/';
+    return '/zona/' . $zona['clave'] . '/';
+}
+
+function val_zonas_lista(): array {
+    $f = dirname(__DIR__) . '/api/precios.json'; $d = is_file($f) ? json_decode((string)file_get_contents($f), true) : null;
+    return $d ? array_map(fn($k, $z) => ['clave' => $k, 'nombre' => $z['nombre'], 'venta' => $z['venta']], array_keys($d['zonas']), $d['zonas']) : [];
+}

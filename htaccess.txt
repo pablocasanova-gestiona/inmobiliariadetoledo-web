@@ -13,6 +13,11 @@ RewriteRule ^ http://www.inmobiliariadetoledo.com%{REQUEST_URI} [L,R=302]
 # Nada de ficheros internos de la API
 RewriteRule ^api/_ - [F,L]
 RewriteRule ^crm/_ - [F,L]
+# Informes de valoración para el cliente (enlace que se envía por WhatsApp)
+RewriteRule ^informe/([a-f0-9]{32})/?$ crm/informe.php?t=$1 [L,QSA]
+RewriteRule ^informe/([a-f0-9]{32})/sin-fotos/?$ crm/informe.php?t=$1&f=sinfotos [L,QSA]
+RewriteRule ^informe/([a-f0-9]{32})/foto/(\d{3}\.jpg)$ crm/informe.php?t=$1&foto=$2 [L]
+RewriteRule ^informe/([a-f0-9]{32})/mapa/(parcela|zona)\.png$ crm/informe.php?t=$1&mapa=$2 [L]
 </IfModule>
 
 <IfModule mod_headers.c>

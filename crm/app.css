@@ -79,3 +79,8 @@ table.testigos td{vertical-align:top;font-size:13px}table.testigos tr.fuera{opac
 table.testigos input[type=checkbox]{width:auto}
 input.coef{width:64px;padding:5px}
 label.fila{cursor:pointer}label.fila input{width:auto;margin:0}
+.tend{border-left:6px solid #8a807b}.tend.t-sube{border-left-color:#1d7a3a;background:#f1faf3}.tend.t-baja{border-left-color:#C60B12;background:#fff4f4}
+.fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.fotos figure{margin:0}.fotos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;display:block}
+.fotos figcaption{display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:12px}
+.compartir{border:2px solid #1d7a3a}
+#catLista .btn{margin:3px 4px 0 0}

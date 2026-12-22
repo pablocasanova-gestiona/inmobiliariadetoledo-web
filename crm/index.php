@@ -3,7 +3,7 @@ declare(strict_types=1);
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 $v = (string)@filemtime(__DIR__ . '/app.js') . @filemtime(__DIR__ . '/app.css');
 ?><!doctype html>
 <html lang="es">
@@ -24,6 +24,7 @@ $v = (string)@filemtime(__DIR__ . '/app.js') . @filemtime(__DIR__ . '/app.css');
   <a href="#contactos" data-v="contactos">Contactos</a>
   <a href="#inmuebles" data-v="inmuebles">Inmuebles</a>
   <a href="#tareas" data-v="tareas">Tareas</a>
+  <a href="#mercado" data-v="mercado">Mercado</a>
   <a href="#equipo" data-v="equipo">Equipo</a>
 </nav>
 <div id="aviso" class="aviso" role="status" hidden></div>

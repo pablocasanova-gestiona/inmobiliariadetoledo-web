@@ -72,7 +72,7 @@ function ruta() {
   const h = location.hash.slice(1) || 'panel', [v, id] = h.split('/');
   document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('on', a.dataset.v === v || (v === 'c' && a.dataset.v === 'contactos') || ((v === 'i' || v === 'v') && a.dataset.v === 'inmuebles')));
   window.scrollTo(0, 0);
-  const f = { panel, contactos, c: () => fichaContacto(id), inmuebles, i: () => fichaInmueble(id), v: () => fichaValoracion(id), captura: () => captura(h.slice('captura/'.length)), tareas, equipo }[v] || panel;
+  const f = { panel, contactos, c: () => fichaContacto(id), inmuebles, i: () => fichaInmueble(id), v: () => fichaValoracion(id), captura: () => captura(h.slice('captura/'.length)), tareas, equipo, mercado }[v] || panel;
   Promise.resolve(f()).catch(er => { app.innerHTML = `<p class="error">${esc(er.message)}</p>`; });
 }
 
@@ -393,7 +393,7 @@ async function fichaValoracion(id) {
   const fila = t => `<tr class="${t.incluido == 1 && !t.atipico ? '' : 'fuera'}">
     <td><input type="checkbox" data-inc="${t.id}" ${t.incluido == 1 ? 'checked' : ''} title="Usar este testigo"></td>
     <td><b>${esc(t.direccion || '—')}</b><br><small>${esc(t.zona)} · ${esc(L.tipos_inm[t.tipo] || t.tipo)} · ${esc((d.fuentes || FUENTES_DEF)[t.fuente] || t.fuente)} · ${t.tipo_precio === 'cierre' ? 'cierre' : 'oferta'} ${fecha(t.fecha)}${t.enlace ? ` · <a href="${esc(t.enlace)}" target="_blank" rel="noopener">anuncio</a>` : ''}</small>
-      ${t.avisos.length ? `<br><small class="venc">${t.avisos.map(esc).join(' · ')}</small>` : ''}</td>
+      ${t.avisos.length ? `<br><small class="venc">${t.avisos.map(esc).join(' · ')}</small>` : ''}${t.fuente === 'portal' && !/^https?:\/\//.test(t.enlace || '') ? '<br><small class="venc">Sin enlace al anuncio: el cliente no podrá comprobarlo</small>' : ''}</td>
     <td>${eur(t.precio)}<br><small>${t.m2} m²${t.hab ? ' · ' + t.hab + ' hab.' : ''}${t.planta ? ' · pl. ' + esc(t.planta) : ''}</small></td>
     <td>${t.eur_m2.toLocaleString('es-ES')}</td>
     <td title="Superficie ${pct(t.factores.superficie)}, estado ${pct(t.factores.estado)}, planta ${pct(t.factores.planta)}, antigüedad ${pct(t.factores.antiguedad)}, extras ${pct(t.factores.extras)}${t.negociacion ? ', negociación -' + Math.round(t.negociacion * 100) + ' %' : ''}">${pct(t.factor_total * (1 - t.negociacion))}</td>
@@ -408,9 +408,13 @@ async function fichaValoracion(id) {
     <div><span>Testigos válidos</span><b class="${c.suficiente ? '' : 'venc'}">${c.n} / ${c.minimo}</b><small>${c.suficiente ? 'Informe completo' : 'Faltan ' + (c.minimo - c.n) + ' para el informe completo'}</small></div>
     <div><span>Fiabilidad</span><b>${c.fiabilidad ? FIAB[c.fiabilidad] : '—'}</b><small>${c.cv != null ? 'Dispersión ' + Math.round(c.cv * 100) + ' %' : ''}</small></div>
   </div>
-  <div class="acciones"><button class="btn" id="emitir">Emitir informe</button>${v.token ? `<a class="btn sec" target="_blank" href="/crm/informe.php?t=${esc(v.token)}">Ver informe emitido</a><button class="btn sec" id="copiarEnlace">Copiar enlace para el cliente</button>` : ''}
-    <a class="btn sec" target="_blank" href="/crm/informe.php?id=${v.id}">Vista previa</a></div>
-  <form id="fs" class="caja"><b>La vivienda que valoramos</b>${s.rc ? ` <button type="button" class="btn peq sec" id="catastro">Traer m² y año de Catastro</button>` : ''}
+  ${tendenciaCaja(d.tendencia, z)}
+  <div class="acciones"><button class="btn" id="emitir">${v.token ? 'Volver a emitir (actualiza el enlace)' : 'Emitir informe'}</button>
+    <a class="btn sec" target="_blank" href="/crm/informe.php?id=${v.id}">Vista previa con fotos</a><a class="btn sec" target="_blank" href="/crm/informe.php?id=${v.id}&f=sinfotos">Vista previa sin fotos</a></div>
+  ${v.token ? compartirCaja(v, d.cliente_tel) : ''}
+  ${catastroCaja(d.catastro, v, s, z)}
+  ${fotosCaja(d.fotos, v)}
+  <form id="fs" class="caja"><b>La vivienda que valoramos</b>
   <div class="rejilla mt">
     <label>Tipo<select name="tipo">${opts(L.tipos_inm, s.tipo)}</select></label>
     <label>Metros (m²)<input name="m2" inputmode="numeric" value="${esc(s.m2)}"></label>
@@ -437,11 +441,7 @@ async function fichaValoracion(id) {
   const sujeto = () => { const x = datosForm($('#fs')); return x; };
   $('#fs').onsubmit = async ev => { ev.preventDefault(); const x = sujeto();
     try { await api('guardar_valoracion', { id: v.id, sujeto: x, negociacion: x.negociacion, precio_salida: x.precio_salida, conclusiones: x.conclusiones, finalidad: x.finalidad, cliente_id: x.cliente_id }); aviso('Recalculado'); fichaValoracion(id); } catch (er) { aviso(er.message, 1); } };
-  const cat = $('#catastro'); if (cat) cat.onclick = async () => { try {
-      const r = await (await fetch('/api/catastro.php?accion=rc&rc=' + encodeURIComponent(s.rc))).json();
-      if (!r.inmueble) throw new Error('Catastro no ha devuelto datos para esa referencia.');
-      const f = $('#fs'); if (r.inmueble.m2) f.m2.value = r.inmueble.m2; if (r.inmueble.ano) f.ano.value = r.inmueble.ano; if (r.inmueble.planta && !f.planta.value) f.planta.value = r.inmueble.planta;
-      aviso('Datos de Catastro puestos: ' + (r.inmueble.m2 || '?') + ' m² construidos, año ' + (r.inmueble.ano || '?') + '. Pulsa Guardar.'); } catch (er) { aviso(er.message, 1); } };
+  engancharCatastro(v, s, id); engancharFotos(v, id); engancharCompartir(v, s, d);
   app.querySelectorAll('[data-inc]').forEach(b => b.onchange = () => marcar(b.dataset.inc, { incluido: b.checked ? 1 : 0 }));
   app.querySelectorAll('[data-forzar]').forEach(b => b.onclick = () => marcar(b.dataset.forzar, { forzado: 1 }));
   app.querySelectorAll('[data-noforzar]').forEach(b => b.onclick = () => marcar(b.dataset.noforzar, { forzado: 0 }));
@@ -454,7 +454,7 @@ async function fichaValoracion(id) {
   $('#emitir').onclick = async () => {
     try { let r = await api('emitir_valoracion', { id: v.id });
       if (r.pocos) { if (!confirm(r.error + '\n\n¿Emitirlo igualmente como informe PROVISIONAL?')) return; r = await api('emitir_valoracion', { id: v.id, provisional: 1 }); }
-      aviso('Informe emitido'); window.open('/crm/informe.php?t=' + r.token, '_blank'); fichaValoracion(id);
+      aviso('Informe emitido. Ya puedes enviarlo por WhatsApp.'); fichaValoracion(id);
     } catch (er) { aviso(er.message, 1); } };
   const ce = $('#copiarEnlace'); if (ce) ce.onclick = async () => { const u = location.origin + '/crm/informe.php?t=' + v.token; try { await navigator.clipboard.writeText(u); aviso('Enlace copiado. Pégalo en un WhatsApp o correo al cliente.'); } catch { prompt('Copia este enlace:', u); } };
   const zona = $('#zonaAnadir');
@@ -477,6 +477,90 @@ async function fichaValoracion(id) {
 }
 
 // ---------- captura de anuncios (botón «Añadir como testigo» desde Idealista / Fotocasa) ----------
+// ---------- Informe v2: tendencia, Catastro, fotos y envío ----------
+function tendenciaCaja(T, z) {
+  if (!T || !T.puntos) return `<div class="caja tend t-est"><b>Tendencia de la zona:</b> sin serie de precios todavía. Cárgala en <a href="#mercado">Mercado</a> (Notariado o informes mensuales) y el informe mostrará si sube, baja o está estable.</div>`;
+  if (!T.suficiente) return `<div class="caja tend t-est"><b>Tendencia:</b> solo hay ${Object.keys(T.puntos).length} mes(es) de datos de ${esc(z?.nombre || 'la zona')}. Hacen falta 3. <a href="#mercado">Cargar más meses</a>.</div>`;
+  const txt = { sube: '▲ SUBIENDO', baja: '▼ BAJANDO', estable: '▬ ESTABLE' }[T.direccion];
+  return `<div class="caja tend t-${T.direccion === 'estable' ? 'est' : T.direccion}"><b>${txt} ${T.racha} ${T.racha === 1 ? 'mes' : 'meses'}</b> en ${esc(z?.nombre || 'la zona')} (${T.var_racha > 0 ? '+' : ''}${String(T.var_racha).replace('.', ',')} %). 3 m: ${fmtPct(T.var3)} · 6 m: ${fmtPct(T.var6)} · 12 m: ${fmtPct(T.var12)}<br><small>${esc(T.fuente)}</small></div>`;
+}
+const fmtPct = x => x == null ? '—' : (x > 0 ? '+' : '') + String(x).replace('.', ',') + ' %';
+
+function catastroCaja(c, v, s, z) {
+  const mun = z && z.clave && !String(z.clave).startsWith('toledo') ? z.nombre : 'TOLEDO';
+  const datos = c && c.m2 ? `<div class="rejilla mt"><div><small>Ref. catastral</small><br><b>${esc(c.rc)}</b></div><div><small>Superficie construida</small><br><b>${c.m2} m²</b></div><div><small>Año</small><br><b>${esc(c.ano || '—')}</b></div><div><small>Uso</small><br><b>${esc(c.uso || '—')}</b></div>${c.participacion ? `<div><small>Participación</small><br><b>${esc(c.participacion)} %</b></div>` : ''}${c.mapa ? '<div><small>Plano y foto aérea</small><br><b>✔ en el informe</b></div>' : c.lat ? '<div><small>Plano</small><br><b class="venc">No se pudo descargar; vuelve a buscar</b></div>' : ''}</div>` : '<p class="nota">Sin datos de Catastro todavía. Búscala por dirección o por referencia catastral.</p>';
+  return `<div class="caja" id="cajaCat"><b>Catastro</b> <small class="nota">(datos públicos: m² exactos, año, uso, parcela, plano y foto aérea)</small>${datos}
+  <div class="rejilla mt"><label>Municipio<input id="catMun" value="${esc(mun)}"></label><label>Calle<input id="catCalle" placeholder="Sin «Calle», p. ej. ALJIBILLO" value=""></label><label>Número<input id="catNum" inputmode="numeric"></label>
+  <label>o Ref. catastral<input id="catRc" value="${esc(s.rc || '')}"></label></div>
+  <div class="acciones"><button class="btn peq" id="catBuscar" type="button">Buscar en Catastro</button></div><div id="catLista"></div>
+  <div class="rejilla mt"><label>Valor catastral (del recibo del IBI que enseñe el cliente)<input id="valCat" inputmode="numeric" value="${esc(v.valor_catastral || '')}" placeholder="No es público: solo lo ve el titular"></label></div></div>`;
+}
+function engancharCatastro(v, s, id) {
+  const traer = async rc => { try { const r = await api('catastro_valoracion', { id: v.id, rc });
+      if (r.varios) { $('#catLista').innerHTML = '<p class="nota">Esa referencia tiene varios inmuebles. Elige:</p>' + r.varios.map(x => `<button class="btn peq sec" data-rc="${esc(x.rc)}">${esc(x.rc)} · ${esc(x.uso)} ${x.m2 ? x.m2 + ' m²' : ''}</button>`).join(' '); $('#catLista').querySelectorAll('[data-rc]').forEach(b => b.onclick = () => traer(b.dataset.rc)); return; }
+      aviso('Catastro: ' + (r.catastro.m2 || '?') + ' m², año ' + (r.catastro.ano || '?') + '. Guardado y recalculado.'); fichaValoracion(id); } catch (er) { aviso(er.message, 1); } };
+  $('#catBuscar').onclick = async () => {
+    const rc = $('#catRc').value.trim();
+    if (rc.length >= 14 && !$('#catCalle').value.trim()) return traer(rc);
+    const q = new URLSearchParams({ accion: 'inmuebles', municipio: $('#catMun').value, calle: $('#catCalle').value, numero: $('#catNum').value });
+    try { const r = await (await fetch('/api/catastro.php?' + q)).json();
+      if (r.error) throw new Error(r.error === 'no_encontrado' ? 'Catastro no encuentra esa dirección. Prueba sin tildes, sin «Calle» o con la referencia.' : 'Revisa municipio, calle y número.');
+      if (r.inmueble) return traer(r.inmueble.rc);
+      $('#catLista').innerHTML = '<p class="nota">Elige el piso:</p>' + r.inmuebles.map(x => `<button class="btn peq sec" data-rc="${esc(x.rc)}">${esc([x.escalera && 'Esc. ' + x.escalera, x.planta && 'Pl. ' + x.planta, x.puerta && 'Pta. ' + x.puerta].filter(Boolean).join(' ') || x.rc)} · ${x.m2 || '?'} m²</button>`).join(' ');
+      $('#catLista').querySelectorAll('[data-rc]').forEach(b => b.onclick = () => traer(b.dataset.rc));
+    } catch (er) { aviso(er.message, 1); } };
+  $('#valCat').onchange = async ev => { try { await api('valor_catastral', { id: v.id, valor: ev.target.value }); aviso('Valor catastral guardado'); } catch (er) { aviso(er.message, 1); } };
+}
+
+function fotosCaja(fotos, v) {
+  return `<div class="caja"><b>Fotos para el informe</b> <small class="nota">(la primera es la portada · máximo 16 · se reducen solas antes de subir)</small>
+  <div class="fotos mt">${(fotos || []).map((f, i) => `<figure><img src="/crm/informe.php?id=${v.id}&foto=${esc(f)}" alt="" loading="lazy"><figcaption>${i ? `<button class="btn peq sec" data-portada="${esc(f)}">Portada</button>` : '<b>Portada</b>'} <button class="btn peq sec" data-borrafoto="${esc(f)}">✕</button></figcaption></figure>`).join('') || '<p class="nota">Sin fotos. El informe sale con el plano de Catastro en la portada.</p>'}</div>
+  <label class="btn sec mt">+ Subir fotos<input type="file" id="subirFotos" accept="image/*" multiple hidden></label></div>`;
+}
+function reducir(file) { return new Promise((ok, mal) => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)); const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(img.src); ok(cv.toDataURL('image/jpeg', 0.82)); }; img.onerror = () => mal(new Error('No se puede leer la foto ' + file.name)); img.src = URL.createObjectURL(file); }); }
+function engancharFotos(v, id) {
+  $('#subirFotos').onchange = async ev => { const fs = [...ev.target.files]; let n = 0;
+    for (const f of fs) { try { aviso('Subiendo ' + (++n) + ' de ' + fs.length + '…'); await api('subir_foto', { id: v.id, data: await reducir(f) }); } catch (er) { aviso(er.message, 1); break; } }
+    fichaValoracion(id); };
+  app.querySelectorAll('[data-borrafoto]').forEach(b => b.onclick = async () => { if (!confirm('¿Quitar esta foto del informe?')) return; await api('borrar_foto', { id: v.id, foto: b.dataset.borrafoto }); fichaValoracion(id); });
+  app.querySelectorAll('[data-portada]').forEach(b => b.onclick = async () => { await api('portada_foto', { id: v.id, foto: b.dataset.portada }); fichaValoracion(id); });
+}
+
+function compartirCaja(v) {
+  const url = location.origin + '/informe/' + v.token + '/';
+  return `<div class="caja compartir"><b>Enlace del cliente</b> · ${v.vistas > 0 ? `<span class="eti e-cerrado">Abierto ${v.vistas} ${v.vistas == 1 ? 'vez' : 'veces'} · última ${fecha(v.ultima_vista)}</span>` : '<span class="eti">Aún no lo ha abierto</span>'}
+  <div class="acciones mt"><button class="btn" id="enviarWa">Enviar por WhatsApp</button><button class="btn sec" id="copiarEnlace">Copiar enlace</button>
+  <a class="btn sec" target="_blank" href="${esc(url)}">Abrir (con fotos)</a><a class="btn sec" target="_blank" href="${esc(url)}sin-fotos/">Abrir (sin fotos)</a></div>
+  <p class="nota">Cuando el cliente lo abra por primera vez, se crea una tarea «Llamar: ha abierto su informe». Si pide la visita desde el informe, entra en Contactos con su tarea.</p></div>`;
+}
+function engancharCompartir(v, s, d) {
+  if (!v.token) return;
+  const url = location.origin + '/informe/' + v.token + '/';
+  const c = d.cliente || {};
+  const msg = `Hola${c.nombre ? ' ' + c.nombre : ''}, soy ${YO?.nombre || ''} de Inmobiliaria de Toledo. Aquí tiene el informe de valoración de su vivienda${s.zona ? ' en ' + s.zona : ''}, con las viviendas comparables (puede comprobar cada una) y cómo se están moviendo los precios de la zona:\n${url}\nEl precio puede variar cuando veamos la vivienda. Si quiere, le hacemos una visita sin compromiso y se lo actualizamos.`;
+  const b = $('#enviarWa'); if (b) b.onclick = () => { if (!c.telefono) { aviso('Este cliente no tiene teléfono. Asigna un cliente con móvil o copia el enlace.', 1); return; } window.open('https://wa.me/' + wa(c.telefono) + '?text=' + encodeURIComponent(msg), '_blank', 'noopener'); };
+  const k = $('#copiarEnlace'); if (k) k.onclick = async () => { try { await navigator.clipboard.writeText(url); aviso('Enlace copiado'); } catch { prompt('Copia el enlace:', url); } };
+}
+
+// ---------- Mercado: series mensuales de precios por zona (para la tendencia) ----------
+async function mercado() {
+  const d = await api('mercado');
+  app.innerHTML = `<h1>Mercado · tendencia de precios</h1>
+  <p class="nota">Aquí se guarda el precio por m² de cada zona mes a mes. Con 3 meses o más, el informe dice si el precio lleva subiendo, bajando o estable y cuántos meses. Fuentes recomendadas: <a href="https://penotariado.com/inmobiliario/" target="_blank" rel="noopener">Portal Estadístico del Notariado</a> (precios reales de compraventa, gratis) o los informes mensuales de idealista. Copia los meses y pégalos: una línea por mes, por ejemplo «11/2026  2.191».</p>
+  <div class="tabla"><table><tr><th>Zona</th><th>Precio actual publicado</th><th>Series cargadas</th><th></th></tr>
+  ${d.zonas.map(z => `<tr><td><b>${esc(z.nombre)}</b></td><td>${z.venta ? z.venta.toLocaleString('es-ES') + ' €/m²' : '—'}</td><td>${z.series.map(x => `${esc(x.fuente)}: ${x.n} meses (hasta ${esc(x.ultimo)})`).join('<br>') || '<small class="venc">ninguna</small>'}</td><td><button class="btn peq sec" data-zona="${esc(z.clave)}" data-nombre="${esc(z.nombre)}">Ver / cargar</button></td></tr>`).join('')}</table></div><div id="zonaSerie"></div>`;
+  app.querySelectorAll('[data-zona]').forEach(b => b.onclick = () => serieZona(b.dataset.zona, b.dataset.nombre));
+}
+async function serieZona(clave, nombre) {
+  const d = await api('serie', { zona: clave }); const z = $('#zonaSerie');
+  z.innerHTML = `<div class="caja"><h2>${esc(nombre)}</h2>${tendenciaCaja(d.tendencia, { nombre })}
+  <div class="tabla"><table><tr><th>Mes</th><th>€/m²</th><th>Fuente</th></tr>${d.puntos.map(p => `<tr><td>${esc(p.mes)}</td><td>${Number(p.eur_m2).toLocaleString('es-ES')}</td><td>${esc(p.fuente)}</td></tr>`).join('') || '<tr><td colspan="3">Sin datos</td></tr>'}</table></div>
+  <form id="fserie" class="mt"><div class="rejilla"><label>Fuente<select name="fuente"><option value="notariado">Notariado (compraventas)</option><option value="idealista">idealista (oferta)</option><option value="otra">Otra</option></select></label></div>
+  <label>Pega aquí los meses<textarea name="texto" rows="8" placeholder="05/2026  2.090&#10;06/2026  2.110&#10;junio 2026 2.110 €/m²"></textarea></label><div class="acciones"><button class="btn">Guardar meses</button></div></form></div>`;
+  $('#fserie').onsubmit = async ev => { ev.preventDefault(); try { const r = await api('pegar_serie', { zona: clave, fuente: ev.target.fuente.value, texto: ev.target.texto.value }); aviso(r.n + ' meses guardados'); mercado().then(() => serieZona(clave, nombre)); } catch (er) { aviso(er.message, 1); } };
+  z.scrollIntoView();
+}
+
 function leerAnuncio(d) {
   const t = String(d.texto || ''), ti = String(d.titulo || ''), todo = ti + '\n' + t, low = todo.toLowerCase();
   const num = s => s ? +String(s).replace(/\./g, '').replace(',', '.') : '';

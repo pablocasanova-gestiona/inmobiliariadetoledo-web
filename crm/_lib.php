@@ -154,6 +154,12 @@ function crm_importar_web(): int {
             'Llamar: contacto nuevo de la web', date('Y-m-d')]);
         $cid = (int)$p->lastInsertId();
         }
+        if ($r['tipo'] === 'contacto' && preg_match('/^VAL-\d{4}-(\d+)$/', (string)($d['ref'] ?? ''), $mv)) { // pide visita desde su informe de valoración
+            $sv = $p->prepare('SELECT inmueble_id FROM valoraciones WHERE id=?'); $sv->execute([(int)$mv[1]]); $iv = $sv->fetchColumn() ?: null;
+            $p->prepare('INSERT INTO actividades (creado,contacto_id,inmueble_id,tipo,texto,fecha,hecha) VALUES (?,?,?,\'visita\',?,?,0)')
+              ->execute([$momento, $cid, $iv, 'Pide una visita sin compromiso para actualizar su informe ' . $d['ref'] . '. Llamar para concretar día.', date('Y-m-d')]);
+            $p->prepare('UPDATE contactos SET proxima_accion=\'Llamar: pide visita para actualizar su informe\', proxima_fecha=? WHERE id=?')->execute([date('Y-m-d'), $cid]);
+        }
         if ($r['tipo'] === 'valoracion') {
             $v = $d['vivienda'] ?? []; $cat = $d['catastro'] ?? [];
             $m2 = crm_int($v['m2'] ?? '') ?: crm_int($cat['m2'] ?? '');
