@@ -180,6 +180,7 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
   {('<a href="https://wa.me/' + C.WHATSAPP + '" rel="nofollow">WhatsApp</a>') if C.WHATSAPP else '<a href="/contacto/">Contacto</a>'}
 </nav>
 <script src="/assets/js/web.js" defer></script>
+<script src="/assets/chat/chat.js?v=d56a9f3b" defer></script>
 </body>
 </html>
 """
