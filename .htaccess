@@ -10,6 +10,15 @@ RewriteEngine On
 # hasta entonces, forzar https daría error de seguridad en el navegador.
 RewriteCond %{HTTP_HOST} ^inmobiliariadetoledo\.com$ [NC]
 RewriteRule ^ http://www.inmobiliariadetoledo.com%{REQUEST_URI} [L,R=302]
+# Direcciones de la web antigua que Google aún enseña: a su página equivalente (22/12/2026). No quitar en un año.
+RewriteRule ^noticias-3(/.*)?$ https://www.inmobiliariadetoledo.com/blog/ [R=301,L,QSD]
+RewriteRule ^inmobiliaria-de-toledo-2/valoraciones/?$ https://www.inmobiliariadetoledo.com/valora-tu-vivienda/ [R=301,L,QSD]
+RewriteRule ^inmobiliaria-de-toledo-2/busqueda/?$ https://www.inmobiliariadetoledo.com/zonas/ [R=301,L,QSD]
+RewriteRule ^inmobiliaria-de-toledo-2/compra-personalizada-inmuebles/?$ https://www.inmobiliariadetoledo.com/guias/comprar-casa-en-toledo/ [R=301,L,QSD]
+RewriteRule ^inmobiliaria-de-toledo-2/visita-personalizada/?$ https://www.inmobiliariadetoledo.com/contacto/ [R=301,L,QSD]
+RewriteRule ^inmobiliaria-de-toledo-2(/.*)?$ https://www.inmobiliariadetoledo.com/ [R=301,L,QSD]
+RewriteRule ^operaciones-corporativas/?$ https://www.inmobiliariadetoledo.com/contacto/ [R=301,L,QSD]
+RewriteRule ^aviso-legal-y-politica-de-privacidad/?$ https://www.inmobiliariadetoledo.com/aviso-legal/ [R=301,L,QSD]
 # Nada de ficheros internos de la API
 RewriteRule ^api/_ - [F,L]
 RewriteRule ^crm/_ - [F,L]
