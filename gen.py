@@ -736,7 +736,7 @@ def p_legales():
 <h2>Uso de la web</h2><p>Los precios, superficies y características de los inmuebles son informativos y pueden cambiar. Las valoraciones son orientativas y no son una tasación oficial.</p>
 <h2>Contenidos</h2><p>Los textos, el diseño y la marca de esta web son de su titular o se usan con permiso. Los datos de Catastro proceden de la Dirección General del Catastro.</p></section>""", indexar=False)
     pagina("/cookies/", "Cookies | Inmobiliaria de Toledo", "Política de cookies.",
-           f'<section class="cab-zona legal"><h1>Política de cookies</h1><p>Esta web no usa cookies de publicidad ni de análisis. Contamos las visitas con los registros de nuestro servidor, sin cookies y sin identificar a nadie: la huella técnica que evita contar dos veces cambia cada día y se borra, y solo guardamos totales. Solo usa almacenamiento técnico imprescindible para que funcionen los formularios.</p></section>', indexar=False)
+           f'<section class="cab-zona legal"><h1>Política de cookies</h1><p>Esta web no usa cookies de publicidad ni de análisis. Contamos las visitas con los registros de nuestro servidor, sin cookies y sin identificar a nadie: la huella técnica que evita contar dos veces cambia cada día y se borra, y solo guardamos totales, también por país, ciudad aproximada, tipo de aparato y hora. La zona se calcula en nuestro servidor con la dirección IP, que no se guarda en el recuento. Solo usa almacenamiento técnico imprescindible para que funcionen los formularios.</p></section>', indexar=False)
 
 
 def p_cinco():
