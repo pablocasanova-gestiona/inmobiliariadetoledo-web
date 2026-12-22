@@ -367,7 +367,7 @@ function engancharValoraciones(inmuebleId) {
 
 function formTestigo(t = {}) {
   const ch = k => `<label><input type="checkbox" name="${k}" ${t[k] == 1 || (k === 'exterior' && t[k] === undefined) ? 'checked' : ''}> ${EXTRAS[k]}</label>`;
-  return `<div class="rejilla">
+  return `${t.descripcion ? `<input type="hidden" name="descripcion" value="${esc(t.descripcion)}">` : ''}<div class="rejilla">
   <label>Fuente<select name="fuente">${opts(FUENTES_DEF, t.fuente || 'portal')}</select></label>
   <label>Precio de<select name="tipo_precio">${opts({ oferta: 'Oferta (anunciado)', cierre: 'Cierre (vendido)' }, t.tipo_precio || 'oferta')}</select></label>
   <label>Fecha del dato<input type="date" name="fecha" value="${esc(t.fecha || hoy())}"></label>
@@ -409,8 +409,9 @@ async function fichaValoracion(id) {
     <div><span>Fiabilidad</span><b>${c.fiabilidad ? FIAB[c.fiabilidad] : '—'}</b><small>${c.cv != null ? 'Dispersión ' + Math.round(c.cv * 100) + ' %' : ''}</small></div>
   </div>
   ${tendenciaCaja(d.tendencia, z)}
-  <div class="acciones"><button class="btn" id="emitir">${v.token ? 'Volver a emitir (actualiza el enlace)' : 'Emitir informe'}</button>
-    <a class="btn sec" target="_blank" href="/crm/informe.php?id=${v.id}">Vista previa con fotos</a><a class="btn sec" target="_blank" href="/crm/informe.php?id=${v.id}&f=sinfotos">Vista previa sin fotos</a></div>
+  ${revisionCaja(d)}
+  <div class="acciones"><button class="btn" id="emitir" ${v.revisada_en ? '' : 'disabled title="Primero revisa la vista previa y pulsa «Dar por revisada»"'}>${v.token ? 'Volver a emitir (actualiza el informe del cliente)' : 'Emitir informe'}</button>
+    ${v.revisada_en ? '' : '<span class="nota">Para emitir, primero revisa y pulsa «Dar por revisada».</span>'}</div>
   ${v.token ? compartirCaja(v, d.cliente_tel) : ''}
   ${catastroCaja(d.catastro, v, s, z)}
   ${fotosCaja(d.fotos, v)}
@@ -441,7 +442,7 @@ async function fichaValoracion(id) {
   const sujeto = () => { const x = datosForm($('#fs')); return x; };
   $('#fs').onsubmit = async ev => { ev.preventDefault(); const x = sujeto();
     try { await api('guardar_valoracion', { id: v.id, sujeto: x, negociacion: x.negociacion, precio_salida: x.precio_salida, conclusiones: x.conclusiones, finalidad: x.finalidad, cliente_id: x.cliente_id }); aviso('Recalculado'); fichaValoracion(id); } catch (er) { aviso(er.message, 1); } };
-  engancharCatastro(v, s, id); engancharFotos(v, id); engancharCompartir(v, s, d);
+  engancharCatastro(v, s, id); engancharFotos(v, id); engancharCompartir(v, s, d); engancharRevision(d, id);
   app.querySelectorAll('[data-inc]').forEach(b => b.onchange = () => marcar(b.dataset.inc, { incluido: b.checked ? 1 : 0 }));
   app.querySelectorAll('[data-forzar]').forEach(b => b.onclick = () => marcar(b.dataset.forzar, { forzado: 1 }));
   app.querySelectorAll('[data-noforzar]').forEach(b => b.onclick = () => marcar(b.dataset.noforzar, { forzado: 0 }));
@@ -542,6 +543,32 @@ function engancharCompartir(v, s, d) {
   const k = $('#copiarEnlace'); if (k) k.onclick = async () => { try { await navigator.clipboard.writeText(url); aviso('Enlace copiado'); } catch { prompt('Copia el enlace:', url); } };
 }
 
+// ---------- Revisión del agente: ver la vista previa, subir o bajar por criterios y buscar la justificación ----------
+function revisionCaja(d) {
+  const v = d.valoracion, c = d.calculo, a = c.ajuste || { total: 0, criterios: [] }; const ya = Object.fromEntries((a.criterios || []).map(x => [x.clave, x]));
+  const base = c.base ? c.base.valor : c.valor;
+  return `<div class="caja revision ${v.revisada_en ? 'ok' : ''}" id="cajaRev"><h2>Revisión del agente ${v.revisada_en ? '<span class="eti e-cerrado">Revisada ' + fecha(v.revisada_en) + '</span>' : '<span class="eti">Pendiente</span>'}</h2>
+  <p><b>1.</b> Mira el informe completo: <a class="btn peq sec" target="_blank" href="/crm/informe.php?id=${v.id}">Vista previa con fotos</a> <a class="btn peq sec" target="_blank" href="/crm/informe.php?id=${v.id}&f=sinfotos">Vista previa sin fotos</a></p>
+  <p><b>2.</b> Si con criterio profesional crees que el precio debe subir o bajar, indícalo abajo. Solo criterios que el cálculo no recoge ya (superficie, estado, planta, ascensor, antigüedad y extras ya están dentro). Máximo ±${d.ajuste_max} % en total.</p>
+  <div class="tabla"><table class="crit"><tr><th>Criterio</th><th>Ajuste %</th><th>Lo que has visto (sale en el informe)</th></tr>
+  ${d.criterios.map(k => `<tr><td><b>${esc(k.nombre)}</b><br><small>de ${k.min} a +${k.max} %</small></td><td><input class="pct" data-crit="${k.clave}" inputmode="decimal" value="${ya[k.clave] ? String(ya[k.clave].pct).replace('.', ',') : ''}" placeholder="0"></td><td><input class="nota-crit" data-nota="${k.clave}" value="${esc(ya[k.clave]?.nota || '')}" placeholder="Ej.: cocina y baños reformados en 2024 con calidades altas"></td></tr>`).join('')}</table></div>
+  <div class="acciones"><button class="btn sec" id="buscarJust" type="button">🔎 Buscar la justificación</button></div>
+  <div id="justRes">${a.criterios && a.criterios.length ? `<p>Ajuste guardado: <b>${a.total > 0 ? '+' : ''}${String(a.total).replace('.', ',')} %</b> · Valor por comparación ${eur(base)} → <b>${eur(c.valor)}</b></p>` : ''}</div>
+  <label class="mt">Justificación que verá el cliente (puedes editarla)<textarea id="justTxt" rows="6">${esc(a.justificacion || '')}</textarea></label>
+  <div class="acciones"><button class="btn sec" id="guardarAjuste" type="button">Guardar ajuste</button><button class="btn" id="darRevisada" type="button">3. Dar por revisada</button></div></div>`;
+}
+function engancharRevision(d, id) {
+  const v = d.valoracion;
+  const leer = () => [...app.querySelectorAll('[data-crit]')].map(i => ({ clave: i.dataset.crit, pct: i.value.replace(',', '.') || 0, nota: app.querySelector(`[data-nota="${i.dataset.crit}"]`).value })).filter(x => +x.pct || x.nota.trim());
+  $('#buscarJust').onclick = async () => { try { const r = await api('justificar', { id: v.id, criterios: leer() });
+      $('#justRes').innerHTML = `<div class="just"><p>Ajuste total: <b>${r.total > 0 ? '+' : ''}${String(r.total).replace('.', ',')} %</b> · Valor por comparación ${eur(r.base)} → <b>${eur(r.valor)}</b>${r.percentil != null ? ` · queda por encima del ${r.percentil} % de los testigos ajustados` : ''}</p>
+      ${r.criterios.map(x => `<div class="prueba"><b>${esc(x.nombre)} ${x.pct > 0 ? '+' : ''}${String(x.pct).replace('.', ',')} %</b><br><small>${esc(x.fundamento)}</small>${x.prueba ? `<br><small class="dato">📊 ${esc(x.prueba.texto)}</small>` : '<br><small class="nota">Sin datos suficientes en el banco de testigos de la zona para medir este atributo: se apoya en lo que has visto.</small>'}</div>`).join('') || '<p class="nota">Sin ajuste: el informe sale con el valor por comparación.</p>'}
+      ${r.avisos.length ? `<div class="avisos">${r.avisos.map(x => '⚠️ ' + esc(x)).join('<br>')}</div>` : '<p class="ok-txt">✔ Sin avisos: el ajuste es coherente con los datos.</p>'}</div>`;
+      $('#justTxt').value = r.justificacion; } catch (er) { aviso(er.message, 1); } };
+  $('#guardarAjuste').onclick = async () => { try { await api('guardar_ajuste', { id: v.id, criterios: leer(), justificacion: $('#justTxt').value }); aviso('Ajuste guardado. Mira la vista previa y da la valoración por revisada.'); fichaValoracion(id); } catch (er) { aviso(er.message, 1); } };
+  $('#darRevisada').onclick = async () => { if (!confirm('¿Has visto la vista previa y das el informe por bueno?')) return; try { await api('revisar', { id: v.id }); aviso('Valoración revisada. Ya puedes emitirla.'); fichaValoracion(id); } catch (er) { aviso(er.message, 1); } };
+}
+
 // ---------- Mercado: series mensuales de precios por zona (para la tendencia) ----------
 async function mercado() {
   const d = await api('mercado');
@@ -590,7 +617,7 @@ function leerAnuncio(d) {
     planta: pl, ascensor: /con ascensor/.test(low) ? 1 : 0, garaje: /plaza de garaje|garaje incluido|con garaje/.test(low) ? 1 : 0, terraza: /terraza/.test(low) ? 1 : 0,
     piscina: /piscina/.test(low) ? 1 : 0, trastero: /trastero/.test(low) ? 1 : 0, exterior: /\binterior\b/.test(low) && !/\bexterior\b/.test(low) ? 0 : 1, conservacion: cons,
     ano: num(m(/construido en\s+(\d{4})/i)), direccion: partes[0] || '', zona: partes.length >= 3 ? partes[partes.length - 2] : (partes[1] || ''),
-    enlace: String(d.url || '').split('?')[0], notas: 'Anuncio de ' + sitio };
+    enlace: String(d.url || '').split('?')[0], notas: 'Anuncio de ' + sitio, descripcion: String(d.texto || '').slice(0, 3000) };
 }
 
 async function captura(b64) {

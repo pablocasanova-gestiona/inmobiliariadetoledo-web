@@ -123,7 +123,7 @@ function val_datos(int $id): ?array {
     $s = $p->prepare('SELECT t.*, vt.incluido, vt.forzado, vt.coef_manual, vt.motivo FROM valoracion_testigos vt JOIN testigos t ON t.id=vt.testigo_id WHERE vt.valoracion_id=? ORDER BY t.id');
     $s->execute([$id]); $ts = $s->fetchAll();
     $cli = null; if ($v['cliente_id']) { $s = $p->prepare('SELECT id,nombre,apellidos,telefono,email FROM contactos WHERE id=?'); $s->execute([$v['cliente_id']]); $cli = $s->fetch() ?: null; }
-    return ['valoracion' => $v, 'inmueble' => $inm, 'cliente' => $cli, 'calculo' => val_calcular($inm, $ts, (float)$v['negociacion'])];
+    return ['valoracion' => $v, 'inmueble' => $inm, 'cliente' => $cli, 'calculo' => val_aplicar_ajuste(val_calcular($inm, $ts, (float)$v['negociacion']), $v['ajuste'] ?? null)];
 }
 
 // Lectura de testigos pegados desde una hoja de cálculo (columnas por nombre; separador tabulador, ; o ,).
@@ -167,11 +167,12 @@ function val_guardar_testigo(array $d, int $uid): int {
         'fecha' => crm_fecha($d['fecha'] ?? '') ?: date('Y-m-d'), 'direccion' => crm_txt($d['direccion'] ?? '', 200), 'zona' => crm_txt($d['zona'] ?? '', 120),
         'tipo' => crm_opcion($d['tipo'] ?? '', CRM_TIPOS_INM, 'piso'), 'precio' => crm_int($d['precio'] ?? ''), 'm2' => crm_int($d['m2'] ?? ''), 'hab' => crm_int($d['hab'] ?? ''),
         'banos' => crm_int($d['banos'] ?? ''), 'planta' => crm_txt($d['planta'] ?? '', 10), 'conservacion' => crm_opcion($d['conservacion'] ?? '', VAL_CONSERVACION, 'bueno'),
-        'ano' => crm_int($d['ano'] ?? ''), 'enlace' => preg_match('#^https?://#', (string)($d['enlace'] ?? '')) ? crm_txt($d['enlace'], 300) : '', 'notas' => crm_txt($d['notas'] ?? '', 500)];
+        'ano' => crm_int($d['ano'] ?? ''), 'enlace' => preg_match('#^https?://#', (string)($d['enlace'] ?? '')) ? crm_txt($d['enlace'], 300) : '', 'notas' => crm_txt($d['notas'] ?? '', 500),
+        'descripcion' => crm_txt($d['descripcion'] ?? '', 3000)];
     foreach (['ascensor', 'garaje', 'terraza', 'piscina', 'trastero', 'exterior'] as $k) $v[$k] = crm_bool($d[$k] ?? ($k === 'exterior' ? 1 : 0));
     if (!$v['precio'] || !$v['m2'] || $v['m2'] < 10) throw new InvalidArgumentException('Cada testigo necesita precio y metros (m²).');
     if ($v['precio'] / $v['m2'] < 150 || $v['precio'] / $v['m2'] > 15000) throw new InvalidArgumentException('El precio por m² de un testigo no es creíble (' . round($v['precio'] / $v['m2']) . ' €/m²). Revisa precio y metros.');
-    $id = (int)($d['id'] ?? 0);
+    $id = (int)($d['id'] ?? 0); if ($id && $v['descripcion'] === '') unset($v['descripcion']); // al editar a mano no se pierde el texto del anuncio
     if ($id) { $p->prepare('UPDATE testigos SET ' . implode(',', array_map(fn($k) => "$k=?", array_keys($v))) . ' WHERE id=?')->execute(array_merge(array_values($v), [$id])); return $id; }
     $v['creado'] = crm_ahora(); $v['usuario'] = $uid;
     $p->prepare('INSERT INTO testigos (' . implode(',', array_keys($v)) . ') VALUES (' . implode(',', array_fill(0, count($v), '?')) . ')')->execute(array_values($v));
@@ -366,4 +367,102 @@ function val_notariado(?array $zona): ?array {
     if (!$zona || empty($zona['clave'])) return null; $p = crm_bd(); val_tabla_notariado($p);
     foreach ([$zona['clave'], 'toledo'] as $k) { $s = $p->prepare('SELECT * FROM zona_notariado WHERE zona=?'); $s->execute([$k]); if ($r = $s->fetch()) return $r + ['propia' => $k === $zona['clave']]; }
     return null;
+}
+
+// ======================= Revisión del agente: ajuste por criterios profesionales =======================
+// Solo criterios que el cálculo NO recoge ya (superficie, estado, planta, ascensor, antigüedad y extras ya están en la homogeneización).
+// [nombre, mínimo %, máximo %, palabras que se buscan en los anuncios de los testigos, fundamento profesional]
+const VAL_CRITERIOS = [
+    'calidades' => ['Calidades y acabados', -6, 8, ['calidades', 'alta gama', 'suelo radiante', 'domótica', 'domotica', 'carpintería de aluminio', 'climalit', 'aire acondicionado por conductos', 'premium'],
+        'Las calidades de suelos, carpintería, cocina, baños e instalaciones no figuran en Catastro ni en los datos básicos de los testigos, y el comprador las paga.'],
+    'energia' => ['Eficiencia energética', -4, 4, ['aerotermia', 'placas solares', 'fotovoltaica', 'calificación energética a', 'certificado energético a', 'eficiencia energética a', 'bomba de calor'],
+        'La calificación energética y las instalaciones eficientes reducen el gasto del comprador y el certificado es obligatorio en la venta (Real Decreto 390/2021).'],
+    'vistas' => ['Vistas', 0, 6, ['vistas', 'vistas despejadas', 'vistas a la catedral', 'vistas al tajo', 'vistas panorámicas', 'vistas panoramicas'],
+        'Unas vistas despejadas o singulares son un atributo escaso y permanente que el mercado valora y que los datos de superficie no reflejan.'],
+    'luz' => ['Orientación y luminosidad', -4, 4, ['luminoso', 'luminosa', 'muy luminoso', 'orientación sur', 'orientacion sur', 'soleado', 'mucha luz'],
+        'La orientación y la luz natural influyen en el confort y en el consumo, y se comprueban en la visita.'],
+    'distribucion' => ['Distribución y aprovechamiento', -6, 3, ['buena distribución', 'buena distribucion', 'sin pasillos', 'diáfano', 'diafano', 'bien distribuido'],
+        'Una distribución funcional aprovecha mejor los metros; pasillos largos o estancias poco útiles restan valor a igualdad de superficie.'],
+    'ruido' => ['Ruido y entorno inmediato', -6, 3, ['tranquilo', 'tranquila', 'silencioso', 'zona tranquila', 'sin ruidos'],
+        'El ruido de tráfico, locales u ocio cercanos, o al contrario un entorno tranquilo, cambia el precio entre viviendas de la misma zona.'],
+    'edificio' => ['Edificio y zonas comunes', -8, 4, ['zonas comunes', 'urbanización privada', 'urbanizacion privada', 'fachada rehabilitada', 'conserje', 'portero', 'jardín comunitario', 'jardin comunitario'],
+        'El estado de la fachada, la cubierta y las zonas comunes, las derramas previstas y los servicios del edificio afectan al precio.'],
+    'situacion' => ['Situación dentro de la zona', -6, 6, ['junto a', 'cerca de', 'a un paso', 'a pie de', 'céntrico', 'centrico', 'primera línea', 'primera linea'],
+        'Dentro de un mismo barrio hay calles más demandadas que otras por servicios, accesos, aparcamiento o colegios.'],
+    'juridico' => ['Situación jurídica u ocupación', -25, 0, ['ocupada', 'ocupado', 'alquilada', 'alquilado', 'con inquilino', 'nuda propiedad', 'usufructo'],
+        'Una vivienda alquilada, ocupada o con cargas no se puede entregar libre al comprador y su precio de mercado baja.'],
+];
+const VAL_AJUSTE_MAX = 15; // tope del ajuste total, en %
+
+function val_tablas_revision(PDO $p): void {
+    $cols = array_column($p->query('PRAGMA table_info(valoraciones)')->fetchAll(), 'name');
+    foreach (['ajuste' => 'TEXT', 'revisada_por' => 'INTEGER', 'revisada_en' => 'TEXT'] as $c => $t) if (!in_array($c, $cols, true)) $p->exec("ALTER TABLE valoraciones ADD COLUMN $c $t");
+    $cols = array_column($p->query('PRAGMA table_info(testigos)')->fetchAll(), 'name');
+    if (!in_array('descripcion', $cols, true)) $p->exec('ALTER TABLE testigos ADD COLUMN descripcion TEXT NOT NULL DEFAULT \'\'');
+}
+
+// Aplica el ajuste guardado al cálculo por comparación (el valor sin ajustar se conserva como «base»).
+function val_aplicar_ajuste(array $c, ?string $ajusteJson): array {
+    $a = json_decode((string)$ajusteJson, true) ?: []; $pct = (float)($a['total'] ?? 0);
+    $c['ajuste'] = $a + ['total' => 0, 'criterios' => [], 'justificacion' => ''];
+    if (!$pct || empty($c['valor'])) return $c;
+    $red = fn($v) => (int)(round($v / 1000) * 1000); $k = 1 + $pct / 100;
+    $c['base'] = ['valor' => $c['valor'], 'min' => $c['min'], 'max' => $c['max'], 'eur_m2' => $c['eur_m2']];
+    $c['valor'] = $red($c['valor'] * $k); $c['min'] = $red($c['min'] * $k); $c['max'] = $red($c['max'] * $k); $c['eur_m2'] = (int)round($c['eur_m2'] * $k);
+    return $c;
+}
+
+// «Buscar la justificación»: para cada criterio, busca pruebas en los datos y redacta el fundamento.
+function val_justificar(array $d, array $criterios): array {
+    $p = crm_bd(); $s = $d['inmueble']; $c = $d['calculo'];
+    $base = $c['base']['valor'] ?? $c['valor']; $baseM2 = $c['base']['eur_m2'] ?? $c['eur_m2'];
+    // Testigos de la zona y del mismo tipo de vivienda en el banco, con su €/m² de oferta o cierre.
+    $zona = crm_norm((string)$s['zona']); $banco = [];
+    foreach ($p->query('SELECT precio, m2, notas, descripcion, zona, direccion, tipo FROM testigos')->fetchAll() as $t) {
+        if ($zona !== '' && !str_contains(crm_norm($t['zona'] . ' ' . $t['direccion']), $zona)) continue;
+        $banco[] = ['m2e' => $t['precio'] / max(1, $t['m2']), 'txt' => crm_norm($t['notas'] . ' ' . $t['descripcion'])];
+    }
+    $out = []; $total = 0; $avisos = [];
+    foreach ($criterios as $cr) {
+        $k = (string)($cr['clave'] ?? ''); if (!isset(VAL_CRITERIOS[$k])) continue;
+        [$nom, $min, $max, $kw, $fund] = VAL_CRITERIOS[$k];
+        $pct = round(max($min, min($max, (float)str_replace(',', '.', (string)($cr['pct'] ?? 0)))), 1);
+        if ((float)($cr['pct'] ?? 0) != $pct) $avisos[] = $nom . ': el ajuste se ha limitado a ' . $pct . ' % (margen profesional de ' . $min . ' a +' . $max . ' %).';
+        $nota = crm_txt($cr['nota'] ?? '', 600);
+        // Pruebas en el banco de testigos: anuncios que mencionan el atributo frente a los que no.
+        $con = []; $sin = [];
+        foreach ($banco as $b) { $si = false; foreach ($kw as $w) if (str_contains($b['txt'], crm_norm($w))) { $si = true; break; } if ($si) $con[] = $b['m2e']; else $sin[] = $b['m2e']; }
+        $prueba = null;
+        if (count($con) >= 2 && count($sin) >= 2) {
+            $dif = round((val_mediana($con) / val_mediana($sin) - 1) * 100, 1);
+            $prueba = ['n_con' => count($con), 'n_sin' => count($sin), 'dif' => $dif,
+                'texto' => 'En el banco de testigos de la zona, los ' . count($con) . ' anuncios que mencionan este atributo tienen un precio mediano por m² ' . ($dif >= 0 ? 'un ' . str_replace('.', ',', (string)$dif) . ' % superior' : 'un ' . str_replace('.', ',', (string)abs($dif)) . ' % inferior') . ' al de los ' . count($sin) . ' que no lo mencionan.'];
+            if ($pct > 0 && $dif < 0 || $pct < 0 && $dif > 0) $avisos[] = $nom . ': los datos del banco de testigos apuntan en la dirección contraria al ajuste. Revisa el criterio o explícalo bien en la nota.';
+            elseif (abs($pct) > abs($dif) + 2) $avisos[] = $nom . ': el ajuste (' . $pct . ' %) es mayor que la diferencia que se ve en los testigos (' . $dif . ' %).';
+        }
+        // Solapes con lo que ya mide el cálculo.
+        if ($k === 'calidades' && in_array($s['conservacion'] ?? '', ['reformado', 'nuevo'], true)) $avisos[] = 'Calidades: el estado «' . ($s['conservacion'] === 'nuevo' ? 'Obra nueva' : 'Reformado') . '» ya suma en el cálculo. Ajusta solo lo que va más allá de una reforma normal.';
+        if ($k === 'luz' && empty($s['exterior'])) $avisos[] = 'Orientación y luminosidad: la vivienda figura como interior; el cálculo ya lo tiene en cuenta en «extras».';
+        if ($k === 'edificio' && !empty($s['piscina'])) $avisos[] = 'Edificio y zonas comunes: la piscina ya suma en el cálculo como extra.';
+        if (!$pct && $nota === '') continue;
+        if ($pct && mb_strlen($nota) < 15) $avisos[] = $nom . ': falta la nota del agente con lo que ha visto (mínimo una frase). Sin ella el ajuste no se puede justificar ante el cliente.';
+        $total += $pct;
+        $txt = $nom . ' (' . ($pct > 0 ? '+' : '') . str_replace('.', ',', (string)$pct) . ' %). ' . ($nota !== '' ? rtrim($nota, '. ') . '. ' : '') . $fund . ($prueba ? ' ' . $prueba['texto'] : '');
+        $out[] = ['clave' => $k, 'nombre' => $nom, 'pct' => $pct, 'nota' => $nota, 'fundamento' => $fund, 'prueba' => $prueba, 'texto' => $txt];
+    }
+    $total = round($total, 1);
+    if (abs($total) > VAL_AJUSTE_MAX) { $avisos[] = 'El ajuste total (' . $total . ' %) supera el máximo de ±' . VAL_AJUSTE_MAX . ' %. Se limita a ' . ($total > 0 ? '+' : '-') . VAL_AJUSTE_MAX . ' %. Si de verdad es tan distinta, añade testigos más parecidos.'; $total = $total > 0 ? VAL_AJUSTE_MAX : -VAL_AJUSTE_MAX; }
+    // ¿Dónde cae el valor ajustado frente a los testigos?
+    $nuevoM2 = $baseM2 ? $baseM2 * (1 + $total / 100) : null; $pos = null;
+    $usados = array_values(array_filter($c['filas'], fn($r) => (int)($r['incluido'] ?? 1) === 1 && empty($r['atipico'])));
+    if ($nuevoM2 && $usados) {
+        $vals = array_column($usados, 'eur_m2_hom'); sort($vals); $debajo = count(array_filter($vals, fn($x) => $x < $nuevoM2));
+        $pos = (int)round($debajo / count($vals) * 100);
+        if ($nuevoM2 > max($vals)) $avisos[] = 'Con el ajuste, el precio por m² (' . (int)round($nuevoM2) . ' €) queda por ENCIMA de todos los testigos ajustados. Muy difícil de defender: busca testigos con esas características.';
+        elseif ($nuevoM2 < min($vals)) $avisos[] = 'Con el ajuste, el precio por m² (' . (int)round($nuevoM2) . ' €) queda por DEBAJO de todos los testigos ajustados.';
+    }
+    $res = ['total' => $total, 'criterios' => $out, 'avisos' => $avisos, 'base' => $base, 'valor' => $base ? (int)(round($base * (1 + $total / 100) / 1000) * 1000) : null, 'percentil' => $pos];
+    $res['justificacion'] = $out ? 'Tras revisar la vivienda, el agente aplica un ajuste del ' . ($total > 0 ? '+' : '') . str_replace('.', ',', (string)$total) . ' % sobre el valor por comparación (' . number_format((float)$base, 0, ',', '.') . ' €) por los siguientes criterios, que el método de comparación no recoge: ' . implode(' ', array_column($out, 'texto'))
+        . ($pos !== null ? ' Con este ajuste, su precio por m² queda por encima del ' . $pos . ' % de las viviendas comparables ya ajustadas.' : '') : '';
+    return $res;
 }
