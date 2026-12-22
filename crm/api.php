@@ -52,7 +52,7 @@ try {
         crm_intento('olvido:' . crm_ip()); crm_intento('olvido:' . $email);
         $s = crm_bd()->prepare('SELECT id,nombre FROM usuarios WHERE email=? AND activo=1'); $s->execute([$email]);
         if ($x = $s->fetch()) { acceso_borrar((int)$x['id'], 'clave'); $t = acceso_crear((int)$x['id'], 'clave', 3600);
-            $m = "Hola, {$x['nombre']}:\n\nPara poner una contraseña nueva en el CRM de Inmobiliaria de Toledo, abre este enlace. Vale una hora:\n\n" . proc_web() . "/crm/#clave/$t\n\nSi no lo has pedido tú, no hagas nada: tu contraseña sigue igual.";
+            $m = "Hola, {$x['nombre']}:\n\nPara poner una contraseña nueva en el Área privada de Inmobiliaria de Toledo, abre este enlace. Vale una hora:\n\n" . proc_web() . "/area-privada/#clave/$t\n\nSi no lo has pedido tú, no hagas nada: tu contraseña sigue igual.";
             @mail($email, '=?UTF-8?B?' . base64_encode('Recuperar tu contraseña del CRM') . '?=', $m, "From: Inmobiliaria de Toledo <web@inmobiliariadetoledo.com>\r\nContent-Type: text/plain; charset=UTF-8"); crm_anotar((int)$x['id'], 'pide recuperar contraseña'); }
         r(['ok' => true]);
     }

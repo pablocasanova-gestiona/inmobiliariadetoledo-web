@@ -42,17 +42,17 @@ async function inicio() {
 const campoClave = (n, t, ac) => `<label>${t}<span class="clave"><input name="${n}" type="password" required autocomplete="${ac}"${ac === 'new-password' ? ' minlength="10"' : ''}><button type="button" class="ojo" aria-label="Ver la contraseña" title="Ver la contraseña">👁</button></span></label>`;
 function engancharOjos() { app.querySelectorAll('.ojo').forEach(b => b.onclick = () => { const i = b.previousElementSibling, v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.classList.toggle('on', v); b.setAttribute('aria-label', v ? 'Ocultar la contraseña' : 'Ver la contraseña'); }); }
 function pintarEntrar(alta) {
-  $('#menu').hidden = true; $('#yo').textContent = '';
+  $('#menu').hidden = true; $('#yo').textContent = ''; document.body.classList.add('fuera-crm');
   const nueva = (location.hash.match(/^#clave\/([a-f0-9]{64})$/) || [])[1];
   if (nueva) return pintarNueva(nueva);
-  app.innerHTML = alta ? `<form class="entrar" id="f"><h1>Primer acceso</h1>
+  app.innerHTML = alta ? `<form class="entrar" id="f"><p class="ap">Área privada</p><h1>Primer acceso</h1>
     <p class="nota">Crea tu cuenta de Dirección. Necesitas el código de primer acceso que te dio Claude (solo vale una vez).</p>
     <label>Código de primer acceso<input name="codigo" required autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX"></label>
     <label>Tu nombre<input name="nombre" required autocomplete="name"></label>
     <label>Tu correo<input name="email" type="email" required autocomplete="username"></label>
     ${campoClave('clave', 'Contraseña (mínimo 10, con letras y números)', 'new-password')}
     <p class="error" id="err"></p><button class="btn">Crear mi cuenta</button></form>`
-    : `<form class="entrar" id="f"><h1>Entrar al CRM</h1>
+    : `<form class="entrar" id="f"><h1>Área privada</h1><p class="nota">Solo para el equipo de Inmobiliaria de Toledo.</p>
     <label>Correo<input name="email" type="email" required autocomplete="username"></label>
     ${campoClave('clave', 'Contraseña', 'current-password')}
     <div class="marcas"><label><input type="checkbox" name="recordar"> Mantener conectado (30 días en este equipo)</label></div>
@@ -67,19 +67,19 @@ function pintarEntrar(alta) {
   };
 }
 function pintarOlvido() {
-  app.innerHTML = `<form class="entrar" id="f"><h1>Recuperar contraseña</h1><p class="nota">Te mandamos un enlace a tu correo para poner una nueva. Vale una hora.</p>
+  app.innerHTML = `<form class="entrar" id="f"><p class="ap">Área privada</p><h1>Recuperar contraseña</h1><p class="nota">Te mandamos un enlace a tu correo para poner una nueva. Vale una hora.</p>
     <label>Correo<input name="email" type="email" required autocomplete="username"></label><p class="error" id="err"></p><button class="btn">Enviar enlace</button> <button type="button" class="enlace" id="volver">Volver</button></form>`;
   $('#volver').onclick = () => pintarEntrar();
   $('#f').onsubmit = async ev => { ev.preventDefault(); try { await api('olvido', datosForm(ev.target)); ev.target.innerHTML = '<h1>Mira tu correo</h1><p>Si ese correo tiene acceso al CRM, te llegará un enlace en unos minutos. Mira también en «no deseado».</p>'; } catch (er) { $('#err').textContent = er.message; } };
 }
 function pintarNueva(token) {
-  app.innerHTML = `<form class="entrar" id="f"><h1>Contraseña nueva</h1>${campoClave('clave', 'Contraseña nueva (mínimo 10, con letras y números)', 'new-password')}<p class="error" id="err"></p><button class="btn">Guardar</button></form>`;
+  app.innerHTML = `<form class="entrar" id="f"><p class="ap">Área privada</p><h1>Contraseña nueva</h1>${campoClave('clave', 'Contraseña nueva (mínimo 10, con letras y números)', 'new-password')}<p class="error" id="err"></p><button class="btn">Guardar</button></form>`;
   engancharOjos();
-  $('#f').onsubmit = async ev => { ev.preventDefault(); try { await api('clave_nueva', { token, clave: ev.target.clave.value }); history.replaceState(null, '', '/crm/'); aviso('Contraseña cambiada. Ya puedes entrar.'); pintarEntrar(); } catch (er) { $('#err').textContent = er.message; } };
+  $('#f').onsubmit = async ev => { ev.preventDefault(); try { await api('clave_nueva', { token, clave: ev.target.clave.value }); history.replaceState(null, '', '/area-privada/'); aviso('Contraseña cambiada. Ya puedes entrar.'); pintarEntrar(); } catch (er) { $('#err').textContent = er.message; } };
 }
 
 async function arrancar() {
-  $('#menu').hidden = false; $('#yo').textContent = YO.nombre;
+  document.body.classList.remove('fuera-crm'); $('#menu').hidden = false; $('#yo').textContent = YO.nombre;
   if (!location.hash || location.hash.startsWith('#clave/')) location.hash = '#panel';
   window.onhashchange = ruta; ruta();
 }
@@ -403,7 +403,7 @@ async function equipo() {
   <div class="caja mt"><b>Botón «Añadir como testigo» (Idealista y Fotocasa)</b>
     <p class="nota">Arrastra este botón a la barra de marcadores de tu navegador (una sola vez). Cuando estés viendo un anuncio en Idealista o Fotocasa, púlsalo: se abre el CRM con el anuncio leído para que lo revises y lo guardes como testigo.</p>
     <p><a class="btn" id="marcador" href="#">➕ Testigo IT</a></p></div>
-  <div class="acciones"><button class="btn mal" id="salir">Salir del CRM</button></div>`;
+  <div class="acciones"><button class="btn mal" id="salir">Salir</button></div>`;
   engancharOjos(); const va = async (f, t) => { try { await f(); aviso(t || 'Hecho'); equipo(); } catch (er) { aviso(er.message, 1); } };
   const mk = $('#marcador'); mk.setAttribute('href', marcador()); mk.onclick = e => { e.preventDefault(); aviso('No lo pulses aquí: arrástralo a la barra de marcadores.'); };
   $('#fk').onsubmit = async ev => { ev.preventDefault(); try { await api('clave', datosForm(ev.target)); ev.target.reset(); aviso('Contraseña cambiada'); } catch (er) { aviso(er.message, 1); } };
@@ -758,6 +758,6 @@ async function captura(b64) {
 }
 
 function marcador() {
-  const js = `(()=>{const q=s=>(document.querySelector(s)||{}).innerText||'';const d={url:location.href,titulo:q('h1')||document.title,texto:(q('main')||document.body.innerText).slice(0,6000)};window.open('${location.origin}/crm/#captura/'+encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(d))))),'_blank')})()`;
+  const js = `(()=>{const q=s=>(document.querySelector(s)||{}).innerText||'';const d={url:location.href,titulo:q('h1')||document.title,texto:(q('main')||document.body.innerText).slice(0,6000)};window.open('${location.origin}/area-privada/#captura/'+encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(d))))),'_blank')})()`;
   return 'javascript:' + encodeURIComponent(js);
 }
