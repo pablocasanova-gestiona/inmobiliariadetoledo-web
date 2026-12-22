@@ -9,7 +9,9 @@ y copia la API en PHP (Catastro, valoración, avisos y contactos).
 """
 import html
 import json
+import hashlib
 import os
+import re
 import shutil
 import sys
 from datetime import date
@@ -24,6 +26,11 @@ OUT = "out-prod" if MODO == "prod" else "out-preview"
 BASE = C.DOMINIO
 HOY = date.today().isoformat()
 RAIZ = os.path.dirname(os.path.abspath(__file__))
+
+def huella(f):
+    ruta = os.path.join(RAIZ, "common", f)
+    return hashlib.md5(open(ruta, "rb").read()).hexdigest()[:8] if os.path.exists(ruta) else "0"
+
 
 PAGINAS = []  # (ruta, prioridad, lastmod) para el sitemap
 ARTICULOS = B.leer(HOY)
@@ -184,6 +191,7 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
 </body>
 </html>
 """
+    doc = re.sub(r'"/assets/((?:css|js|chat)/[\w.-]+)(?:\?v=\w+)?"', lambda x: f'"/assets/{x[1]}?v={huella(x[1])}"', doc)  # la caché es de un año: al cambiar el fichero cambia la dirección
     if MODO == "preview":
         doc = relativizar(doc, ruta)
     destino = os.path.join(OUT, ruta.strip("/"), "index.html") if ruta != "/" else os.path.join(OUT, "index.html")
