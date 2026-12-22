@@ -34,3 +34,13 @@ Web estática generada con Python (`gen.py`) + API en PHP (`api/`). Inmobiliaria
 - Logo: NUNCA sobre fondo oscuro (ni el logo ni la marca IT). Portada y pie de página van sobre fondo claro.
 - Revisión obligatoria antes de emitir: borrador → «Dar por revisada» → emitir. Cualquier cambio (vivienda, testigos, Catastro, ajuste) vuelve la valoración a borrador.
 - Ajuste del agente (`VAL_CRITERIOS` en `_valorar.php`): solo criterios que la homogeneización no recoge; cada uno con su margen y tope total ±15 %. Cada criterio con ajuste necesita la nota del agente. «Buscar la justificación» (`val_justificar`) compara en el banco de testigos de la zona los anuncios que mencionan el atributo frente a los que no, avisa de solapes y de valores fuera del rango de los testigos. No se inventan pruebas: si no hay datos, lo dice.
+
+## Tu día (`crm/_guia.php`)
+- Al abrir el CRM, tarjeta a tarjeta: qué hacer, por qué, qué decir y botones. Orden: visita pedida > ha abierto su informe > contactos nuevos > seguimientos vencidos/hoy > valoraciones > cruces > anuncios de portales. Cada resultado (contestó, cita, no contesta, no le interesa…) se anota y programa solo el siguiente paso.
+- El botón de WhatsApp solo sale si el contacto tiene `consentimiento=1`. Nunca mensajes comerciales sin consentimiento (LSSI art. 21; política de WhatsApp).
+
+## Captación desde alertas (`crm/_alertas.php`)
+- Se leen SOLO los correos de alertas que los portales envían a nuestro buzón (Microsoft Graph, permiso de aplicación; config en `privado/alertas.json`, nunca en el repo). Prohibido rastrear los portales.
+- Lector de Idealista comprobado con una alerta real; Fotocasa y pisos.com tienen lector genérico hasta tener su primera alerta real.
+- Cada anuncio → testigo (oferta, con enlace). Si no hay señales de agencia → paso de captación con prevaloración orientativa. El primer contacto lo hace una persona por el canal del anuncio; el seguimiento automático por WhatsApp solo después de que el propietario conteste o pida la valoración.
+- Cron cada hora en el servidor: `php crm/_alertas.php`.
