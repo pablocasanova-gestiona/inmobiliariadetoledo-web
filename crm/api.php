@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__ . '/_lib.php';
 require __DIR__ . '/_valorar.php';
+require __DIR__ . '/_oficiales.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -53,7 +54,7 @@ try {
 
     // ---------- con sesión ----------
     $u = crm_usuario(); if (!$u) fallo('Tu sesión ha terminado. Vuelve a entrar.', 401);
-    $uid = (int)$u['id']; $dir = $u['rol'] === 'direccion'; $p = crm_bd(); val_tablas($p); val_tablas_extra($p);
+    $uid = (int)$u['id']; $dir = $u['rol'] === 'direccion'; $p = crm_bd(); val_tablas($p); val_tablas_extra($p); val_tabla_notariado($p);
 
     switch ($acc) {
     case 'salir': crm_anotar($uid, 'salida'); $_SESSION = []; session_destroy(); r(['ok' => true]);
@@ -265,6 +266,19 @@ try {
         foreach ($l as $m => $v) $s->execute([$zc, $m, $v, $fu]);
         crm_anotar($uid, 'serie de precios', "$zc $fu " . count($l) . ' meses'); r(['ok' => true, 'n' => count($l)]);
 
+    case 'notariado':
+        $s = $p->prepare('SELECT * FROM zona_notariado WHERE zona=?'); $s->execute([(string)($in['zona'] ?? '')]); r(['ok' => true, 'datos' => $s->fetch() ?: null]);
+
+    case 'guardar_notariado':
+        $zc = (string)($in['zona'] ?? ''); if (!in_array($zc, array_column(val_zonas_lista(), 'clave'), true)) fallo('Zona desconocida.');
+        $x = $in['datos'] ?? []; $per = crm_txt($x['periodo'] ?? '', 60); if ($per === '') fallo('Pon el periodo de los datos (p. ej. «últimos 12 meses a noviembre 2026»).');
+        $dec = fn($v) => ($t = str_replace(',', '.', preg_replace('/[^\d,.]/', '', (string)$v))) === '' ? null : (float)$t;
+        $p->prepare('INSERT INTO zona_notariado VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(zona) DO UPDATE SET periodo=excluded.periodo, compraventas=excluded.compraventas, eur_m2=excluded.eur_m2,
+            superficie=excluded.superficie, importe_medio=excluded.importe_medio, pct_hipoteca=excluded.pct_hipoteca, prestamo_medio=excluded.prestamo_medio, ambito=excluded.ambito, actualizado=excluded.actualizado')
+          ->execute([$zc, $per, crm_int($x['compraventas'] ?? ''), crm_int($x['eur_m2'] ?? ''), crm_int($x['superficie'] ?? ''), crm_int($x['importe_medio'] ?? ''), $dec($x['pct_hipoteca'] ?? ''),
+            crm_int($x['prestamo_medio'] ?? ''), crm_txt($x['ambito'] ?? '', 80), crm_ahora()]);
+        crm_anotar($uid, 'datos notariado', $zc); r(['ok' => true]);
+
     case 'borrar_serie':
         if (!$dir) fallo('Solo Dirección.', 403);
         $p->prepare('DELETE FROM serie_precios WHERE zona=? AND fuente=?')->execute([(string)($in['zona'] ?? ''), (string)($in['fuente'] ?? '')]); r(['ok' => true]);
@@ -328,6 +342,7 @@ try {
         if (!$d['calculo']['suficiente'] && empty($in['provisional'])) r(['ok' => false, 'pocos' => true, 'error' => 'Hay ' . $d['calculo']['n'] . ' testigos válidos y el informe completo pide al menos ' . VAL_MIN_TESTIGOS . '.']);
         $d['zona'] = val_zona($d['inmueble']); $d['agente'] = $u; $d['emitida'] = crm_ahora(); $d['tendencia'] = val_tendencia($d['zona'], $d['inmueble']);
         $d['zonas'] = val_zonas_lista(); unset($d['agente']['clave'], $d['agente']['hash']);
+        $d['notariado'] = val_notariado($d['zona']); $d['oficiales'] = ine_resumen(ine_datos()); $d['fotos'] = val_fotos($vid);
         $tok = $d['valoracion']['token'] ?: bin2hex(random_bytes(16));
         $p->prepare('UPDATE valoraciones SET estado=\'emitida\', emitida=?, instantanea=?, token=? WHERE id=?')->execute([$d['emitida'], json_encode($d, JSON_UNESCAPED_UNICODE), $tok, $vid]);
         crm_anotar($uid, 'informe de valoración emitido', '#' . $vid); r(['ok' => true, 'token' => $tok]);
