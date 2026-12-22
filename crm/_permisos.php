@@ -10,6 +10,8 @@ const CRM_PERMISOS = [
     'ver_todo' => ['Ver', 'Ver lo de todo el equipo (si no, solo lo suyo y lo que aún no tiene responsable)', 1, 1, 0],
     'resumen' => ['Ver', 'Ver el resumen de la oficina y los porcentajes', 1, 1, 0],
     'facturacion' => ['Ver', 'Ver Facturación', 1, 0, 0],
+    'marketing' => ['Marketing', 'Ver Marketing y preparar campañas', 1, 1, 0],
+    'marketing_gasto' => ['Marketing', 'Crear, activar y pausar campañas en Meta (gasta dinero)', 0, 0, 0],
     'registro' => ['Ver', 'Ver el registro de accesos', 1, 0, 0],
     'contactos_editar' => ['Contactos', 'Crear y editar contactos', 1, 1, 1],
     'contactos_borrar' => ['Contactos', 'Borrar contactos', 0, 0, 0],
@@ -34,6 +36,8 @@ const CRM_ACCIONES = [
     'pegar_serie' => 'mercado', 'guardar_notariado' => 'mercado', 'borrar_serie' => 'mercado', 'registro' => 'registro', 'alertas_leer' => 'ajustes',
     'guardar_usuario' => 'usuarios', 'publicar' => 'publicar', 'enlace_portal' => 'publicar', 'guardar_portal' => 'portales', 'autocompletar' => 'inmuebles_editar',
     'subir_foto_inm' => 'inmuebles_editar', 'borrar_foto_inm' => 'inmuebles_editar', 'portada_foto_inm' => 'inmuebles_editar', 'subir_documento' => 'inmuebles_editar', 'borrar_documento' => 'inmuebles_borrar',
+    'mk_inicio' => 'marketing', 'mk_guardar' => 'marketing', 'mk_borrar' => 'marketing', 'mk_resultados' => 'marketing', 'mk_enviar' => 'marketing_gasto', 'mk_activar' => 'marketing_gasto', 'mk_pausar' => 'marketing_gasto', 'mk_cambiar' => 'marketing_gasto',
+    'mk_llave' => 'marketing_gasto', 'mk_conectar' => 'marketing_gasto', 'mk_desconectar' => 'marketing_gasto', 'mk_guardar_tope' => 'marketing_gasto',
     'guardar_agenda' => 'ajustes', 'aprobar_dossier' => 'ajustes', 'embudo' => 'resumen',
 ];
 

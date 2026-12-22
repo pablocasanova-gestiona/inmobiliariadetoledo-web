@@ -88,7 +88,7 @@ function ruta() {
   const h = location.hash.slice(1) || 'panel', [v, id] = h.split('/');
   document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('on', a.dataset.v === v || (v === 'c' && a.dataset.v === 'contactos') || ((v === 'i' || v === 'v') && a.dataset.v === 'inmuebles')));
   window.scrollTo(0, 0);
-  const f = { panel, contactos, c: () => fichaContacto(id), inmuebles, i: () => fichaInmueble(id), v: () => fichaValoracion(id), captura: () => captura(h.slice('captura/'.length)), tareas, equipo, mercado, captacion: () => proceso('vendedor'), compradores: () => proceso('comprador'), agenda, facturacion }[v] || panel;
+  const f = { panel, contactos, c: () => fichaContacto(id), inmuebles, i: () => fichaInmueble(id), v: () => fichaValoracion(id), captura: () => captura(h.slice('captura/'.length)), tareas, equipo, mercado, captacion: () => proceso('vendedor'), compradores: () => proceso('comprador'), agenda, facturacion, marketing: () => marketing(id) }[v] || panel;
   Promise.resolve(f()).catch(er => { app.innerHTML = `<p class="error">${esc(er.message)}</p>`; });
 }
 

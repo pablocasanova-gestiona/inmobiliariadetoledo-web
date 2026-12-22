@@ -1,0 +1,272 @@
+[
+ {
+  "n": 1,
+  "id": "cinco-datos",
+  "titular": "5 datos. 0 euros. Tu precio.",
+  "apoyo": "Valora tu casa online y gratis.",
+  "texto": "Dirección, tipo de vivienda, estado, tu nombre y tu móvil. Con esos 5 datos te decimos el precio medio de mercado de tu casa. Gratis, online y sin compromiso.",
+  "titulo": "Tu casa, valorada con 5 datos",
+  "para": "Propietarios en general"
+ },
+ {
+  "n": 2,
+  "id": "cafe",
+  "titular": "Lo que vale tu casa, con el primer café.",
+  "apoyo": "5 datos y listo.",
+  "texto": "Coge el móvil, pon 5 datos y mira lo que vale tu casa. Sin citas, sin llamadas para pedirlo y sin pagar nada.",
+  "titulo": "Valóralo ahora desde el móvil",
+  "para": "Propietarios, por la mañana"
+ },
+ {
+  "n": 3,
+  "id": "sofa",
+  "titular": "No te levantes del sofá.",
+  "apoyo": "Valora tu casa desde el móvil.",
+  "texto": "Saber lo que vale tu casa ya no empieza con una visita. Empieza con 5 datos desde el móvil. Si luego quieres afinar el precio, vamos a verla gratis.",
+  "titulo": "Valoración gratis desde el sofá",
+  "para": "Propietarios, por la noche"
+ },
+ {
+  "n": 4,
+  "id": "tu-calle",
+  "titular": "¿A cuánto se vende en tu calle?",
+  "apoyo": "Mira el precio de tu zona.",
+  "texto": "Cada barrio de Toledo y cada pueblo de alrededor tiene su precio. Pon tu dirección y te damos el de tu casa, no el de la media de España.",
+  "titulo": "El precio de tu zona, gratis",
+  "para": "Curiosos del mercado"
+ },
+ {
+  "n": 5,
+  "id": "a-ojo",
+  "titular": "El precio de tu casa no se pone a ojo.",
+  "apoyo": "Se calcula. Gratis y con 5 datos.",
+  "texto": "Ni el que te dijo un conocido ni el que viste en un anuncio. Usamos el precio de tu zona, los metros de Catastro y viviendas comparables cuando las hay.",
+  "titulo": "Pon el precio con datos",
+  "para": "Quien piensa vender por su cuenta"
+ },
+ {
+  "n": 6,
+  "id": "balanza",
+  "titular": "Muy cara no se vende. Muy barata, pierdes tú.",
+  "apoyo": "Empieza por el precio justo.",
+  "texto": "El precio de salida lo cambia todo. Antes de anunciar, mira gratis cuál es el precio medio de mercado de tu vivienda.",
+  "titulo": "Encuentra el precio justo",
+  "para": "Quien va a vender ya"
+ },
+ {
+  "n": 7,
+  "id": "etiqueta",
+  "titular": "¿Qué pone en la etiqueta de tu casa?",
+  "apoyo": "Descúbrelo gratis.",
+  "texto": "Todo tiene su precio, y el de tu casa se puede saber hoy. 5 datos, online y gratis.",
+  "titulo": "Descubre el precio de tu casa",
+  "para": "Propietarios en general"
+ },
+ {
+  "n": 8,
+  "id": "charla",
+  "titular": "—¿Cuánto vale mi casa? —Dame 5 datos.",
+  "apoyo": "Así de corto.",
+  "texto": "Una conversación corta: tú nos das 5 datos y nosotros te damos el precio medio de mercado de tu vivienda. Gratis.",
+  "titulo": "5 datos y te lo decimos",
+  "para": "Público joven"
+ },
+ {
+  "n": 9,
+  "id": "buscador",
+  "titular": "Deja de buscarlo. Pregúntanoslo.",
+  "apoyo": "El precio de tu casa, con 5 datos.",
+  "texto": "Si has buscado cuánto vale tu casa, ya has llegado. Pon tu dirección: los metros los trae Catastro y el precio lo calculamos con tu zona.",
+  "titulo": "Cuánto vale mi casa en Toledo",
+  "para": "Quien ya ha visitado la web"
+ },
+ {
+  "n": 10,
+  "id": "formulario",
+  "titular": "Cinco respuestas. Un precio.",
+  "apoyo": "Sin papeleo. Sin coste.",
+  "texto": "Nada de formularios eternos. Dirección, tipo, estado, nombre y móvil. Y ves lo que vale tu casa.",
+  "titulo": "Solo 5 preguntas",
+  "para": "Quien no quiere perder tiempo"
+ },
+ {
+  "n": 11,
+  "id": "sin",
+  "titular": "Sin citas. Sin papeleo. Sin pagar.",
+  "apoyo": "Valora tu casa online.",
+  "texto": "Pide la valoración de tu casa cuando te venga bien, también un domingo por la noche. Es online y es gratis.",
+  "titulo": "Valoración online, a tu hora",
+  "para": "Propietarios con poco tiempo"
+ },
+ {
+  "n": 12,
+  "id": "llave",
+  "titular": "Vender empieza por un número.",
+  "apoyo": "Te lo damos gratis.",
+  "texto": "Antes de las fotos, del anuncio y de las visitas está el precio. Te decimos el tuyo gratis, con 5 datos.",
+  "titulo": "El primer paso para vender",
+  "para": "Quien piensa vender"
+ },
+ {
+  "n": 13,
+  "id": "mudanza",
+  "titular": "¿Cambio de casa a la vista?",
+  "apoyo": "Empieza por saber lo que vale esta.",
+  "texto": "Para saber qué casa puedes comprar, primero hay que saber lo que vale la que tienes. Míralo gratis en un momento.",
+  "titulo": "Primero, lo que vale la tuya",
+  "para": "Vender para comprar"
+ },
+ {
+  "n": 14,
+  "id": "heredada",
+  "titular": "Una casa heredada. La primera pregunta: cuánto vale.",
+  "apoyo": "La respuesta, gratis.",
+  "texto": "Repartir, vender o quedársela: todo se decide mejor con un número delante. Valoración orientativa, gratis y online. No sustituye a una tasación oficial.",
+  "titulo": "Lo primero, saber lo que vale",
+  "para": "Herencias"
+ },
+ {
+  "n": 15,
+  "id": "se-queda-pequena",
+  "titular": "Cuando la casa se queda pequeña.",
+  "apoyo": "Mira lo que vale y haz números.",
+  "texto": "Una habitación más empieza por una cuenta: lo que vale tu casa hoy. Hazla gratis con 5 datos.",
+  "titulo": "Haz números antes de mudarte",
+  "para": "Familias"
+ },
+ {
+  "n": 16,
+  "id": "habitaciones-de-sobra",
+  "titular": "Habitaciones de sobra.",
+  "apoyo": "¿Y si las conviertes en otra vida?",
+  "texto": "Una casa grande cuesta mantenerla. Mira gratis lo que vale y decide con calma, sin compromiso.",
+  "titulo": "Decide con el precio delante",
+  "para": "Casas grandes"
+ },
+ {
+  "n": 17,
+  "id": "vender-o-alquilar",
+  "titular": "¿Vender o alquilar?",
+  "apoyo": "Te damos los dos números.",
+  "texto": "Con 5 datos te decimos por cuánto se podría vender tu vivienda y una estimación de su alquiler al mes, donde hay datos de la zona.",
+  "titulo": "Los dos números, gratis",
+  "para": "Propietarios de segunda vivienda"
+ },
+ {
+  "n": 18,
+  "id": "toledo",
+  "titular": "Toledo tiene mil rincones. Tu casa, un precio.",
+  "apoyo": "Descúbrelo gratis.",
+  "texto": "De Buenavista a Santa Bárbara, cada barrio va a su precio. Pon tu dirección y mira el tuyo.",
+  "titulo": "Valora tu casa en Toledo",
+  "para": "Toledo capital"
+ },
+ {
+  "n": 19,
+  "id": "casco",
+  "titular": "En el Casco, cada calle es un mundo.",
+  "apoyo": "Pon la tuya y mira lo que vale.",
+  "texto": "Tu casa del Casco Histórico no se parece a ninguna. Empieza por el precio medio de la zona y, si quieres, la vemos gratis para afinarlo.",
+  "titulo": "Valora tu casa del Casco",
+  "para": "Casco Histórico"
+ },
+ {
+  "n": 20,
+  "id": "poligono",
+  "titular": "¿Tu piso está en el Polígono?",
+  "apoyo": "Mira lo que vale hoy.",
+  "texto": "Santa María de Benquerencia: pon calle, número y puerta. Los metros los trae Catastro. El precio, gratis.",
+  "titulo": "Valora tu piso del Polígono",
+  "para": "Santa María de Benquerencia"
+ },
+ {
+  "n": 21,
+  "id": "illescas",
+  "titular": "Illescas: ¿cuánto vale tu casa?",
+  "apoyo": "Gratis y con 5 datos.",
+  "texto": "Entre Madrid y Toledo, el precio cambia de una calle a otra. Mira gratis el de tu vivienda en Illescas.",
+  "titulo": "Valora tu casa en Illescas",
+  "para": "Illescas"
+ },
+ {
+  "n": 22,
+  "id": "bargas-olias",
+  "titular": "Bargas y Olías: chalets con precio propio.",
+  "apoyo": "Valora el tuyo gratis.",
+  "texto": "Un chalet no se valora como un piso. Dinos dónde está y cómo está, y te damos su precio medio de mercado.",
+  "titulo": "Valora tu chalet gratis",
+  "para": "Bargas y Olías del Rey"
+ },
+ {
+  "n": 23,
+  "id": "la-sagra",
+  "titular": "La Sagra, pueblo a pueblo.",
+  "apoyo": "El precio del tuyo, gratis.",
+  "texto": "Yuncos, Cedillo, Esquivias, Seseña… Pon tu dirección y mira lo que vale tu casa en tu pueblo.",
+  "titulo": "Valora tu casa en La Sagra",
+  "para": "La Sagra"
+ },
+ {
+  "n": 24,
+  "id": "catastro",
+  "titular": "Los metros los ponemos nosotros.",
+  "apoyo": "Tú solo pones 5 datos.",
+  "texto": "No hace falta que busques la escritura. Con la dirección traemos los metros y el año de Catastro. Tú pones 5 datos.",
+  "titulo": "Sin buscar papeles",
+  "para": "Quien no tiene los papeles a mano"
+ },
+ {
+  "n": 25,
+  "id": "testigos",
+  "titular": "Un precio con testigos.",
+  "apoyo": "Te enseñamos en qué se apoya.",
+  "texto": "No te damos un número y ya está. Te decimos en qué se apoya: el precio de tu zona y las viviendas comparables que hemos encontrado.",
+  "titulo": "Un precio que se explica",
+  "para": "Desconfiados"
+ },
+ {
+  "n": 26,
+  "id": "ticket",
+  "titular": "Total a pagar: 0,00 €",
+  "apoyo": "Valorar tu casa no cuesta nada.",
+  "texto": "Valoración online: 0 €. Visita para afinarla: 0 €. Compromiso: ninguno. Haz la cuenta.",
+  "titulo": "Valorar tu casa: 0 €",
+  "para": "Propietarios en general"
+ },
+ {
+  "n": 27,
+  "id": "preguntar",
+  "titular": "Preguntar no es vender.",
+  "apoyo": "Es saber lo que tienes.",
+  "texto": "No hace falta que quieras vender para saber lo que vale tu casa. Míralo gratis y decide tú, sin prisa.",
+  "titulo": "Míralo sin compromiso",
+  "para": "Indecisos"
+ },
+ {
+  "n": 28,
+  "id": "reforma",
+  "titular": "¿Has reformado? Que se note en el precio.",
+  "apoyo": "Cuéntanos cómo está.",
+  "texto": "Una casa reformada no vale lo mismo que una para reformar. Dinos cómo está la tuya y lo tenemos en cuenta en el precio.",
+  "titulo": "Tu reforma también cuenta",
+  "para": "Viviendas reformadas"
+ },
+ {
+  "n": 29,
+  "id": "proposito",
+  "titular": "Propósito de 2027: saber lo que vale mi casa.",
+  "apoyo": "Este se cumple hoy.",
+  "texto": "El gimnasio puede esperar. Saber lo que vale tu casa, no: son 5 datos y es gratis.",
+  "titulo": "El propósito más fácil",
+  "para": "Enero de 2027"
+ },
+ {
+  "n": 30,
+  "id": "mas-o-menos",
+  "titular": "¿Más o menos de lo que crees?",
+  "apoyo": "Haz la prueba gratis.",
+  "texto": "Piensa una cifra. Ahora pon 5 datos y compárala con el precio medio de mercado. ¿Te has acercado?",
+  "titulo": "Haz la prueba",
+  "para": "Curiosos"
+ }
+]
