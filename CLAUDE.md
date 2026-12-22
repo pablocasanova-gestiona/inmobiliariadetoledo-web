@@ -44,6 +44,7 @@ Web estática generada con Python (`gen.py`) + API en PHP (`api/`). Inmobiliaria
 - Lector de Idealista comprobado con una alerta real; Fotocasa y pisos.com tienen lector genérico hasta tener su primera alerta real.
 - Cada anuncio → testigo (oferta, con enlace). Si no hay señales de agencia → paso de captación con prevaloración orientativa. El primer contacto lo hace una persona por el canal del anuncio; el seguimiento automático por WhatsApp solo después de que el propietario conteste o pida la valoración.
 - Cron cada hora en el servidor: `php crm/_alertas.php`.
+- Entrada del equipo: `/area-privada/` (htaccess → crm/index.php). `/crm/` redirige ahí. CRM solo con colores de marca: rojo, oscuro, crema y blanco.
 
 ## Niveles, proceso y publicación (22/12/2026, pedido por Pablo)
 - **Niveles** (`crm/_permisos.php`): Dirección, Coordinación, Jefe de Ventas, Comercial. Cada orden nueva de la API va en `CRM_ACCIONES` con su permiso y, si toca una ficha, en `perm_guardia`. Dirección lo puede todo; el resto se cambia en Equipo. Contraseña: mínimo 10, letras y números. «Mantener conectado» 30 días y «Recuperar contraseña» por correo (en la base solo la huella).

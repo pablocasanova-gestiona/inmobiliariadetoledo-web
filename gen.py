@@ -144,6 +144,7 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
       <a href="/vender/">Vender</a>
       <a href="/zonas/">Zonas</a>
       <a href="/blog/">Blog</a>
+      <a class="menu-priv" href="/area-privada/" rel="nofollow">Área privada</a>
       <a class="menu-cta" href="/valora-tu-vivienda/">Valora tu vivienda gratis</a>
     </nav>
   </div>
@@ -177,6 +178,7 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
       <a href="/aviso-legal/">Aviso legal</a>
       <a href="/privacidad/">Privacidad</a>
       <a href="/cookies/">Cookies</a>
+      <a href="/area-privada/" rel="nofollow">Área privada</a>
     </div>
   </div>
   <p class="pie-legal">© {date.today().year} {e(C.RAZON_SOCIAL)}</p>

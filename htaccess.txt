@@ -22,6 +22,8 @@ RewriteRule ^aviso-legal-y-politica-de-privacidad/?$ https://www.inmobiliariadet
 # Nada de ficheros internos de la API
 RewriteRule ^api/_ - [F,L]
 RewriteRule ^crm/_ - [F,L]
+# Entrada del equipo al CRM
+RewriteRule ^area-privada/?$ crm/index.php [L]
 # Páginas del cliente que salen del CRM
 RewriteRule ^inmueble/(IT-\d+)/?$ crm/ficha.php?ref=$1 [L]
 RewriteRule ^inmueble/(IT-\d+)/foto/(\d+)$ crm/ficha.php?ref=$1&foto=$2 [L]
