@@ -1,4 +1,4 @@
-// Buscador con los filtros de Idealista sobre /assets/inmuebles.json
+// Buscador con los filtros de Idealista sobre /api/inmuebles.php (lo que se publica en el CRM)
 (function () {
   var BASE = (location.pathname.match(/^\/plesk-site-preview\/[^/]+\/https?\/[^/]+/) || [''])[0];
   var form = document.getElementById('filtros');
@@ -75,5 +75,5 @@
   }
   form.addEventListener('change', filtrar);
   form.addEventListener('input', function (e) { if (e.target.inputMode === 'numeric') filtrar(); });
-  fetch(BASE + '/assets/inmuebles.json').then(function (r) { return r.json(); }).then(function (d) { datos = d; filtrar(); });
+  fetch(BASE + '/api/inmuebles.php').then(function (r) { return r.json(); }).then(function (d) { datos = d; filtrar(); });
 })();

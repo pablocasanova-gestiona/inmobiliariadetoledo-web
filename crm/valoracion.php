@@ -1,0 +1,13 @@
+<?php
+// La valoración que recibe el propietario por WhatsApp: precio medio de mercado y las viviendas de la zona en que se apoya.
+declare(strict_types=1); require __DIR__ . '/_vista.php';
+[$x, $c, $i] = vista_proceso(); if (!$i || $x['tipo'] !== 'vendedor') vista_no('No encontramos esta valoración.');
+$v = proc_valoracion($x); $n = explode(' ', trim((string)($c['nombre'] ?? '')))[0];
+$ag = '<p><a class="btn btn-grande" href="/agenda/' . $x['token'] . '/">Quiero la visita gratis</a></p>';
+if (!$v) vista('Tu valoración | Inmobiliaria de Toledo', '', '<section class="cab-zona"><h1>' . ($n ? h($n) . ', e' : 'E') . 'stamos preparando tu valoración</h1><p class="entradilla">En esta zona no hay suficientes datos públicos para darte un precio al momento sin equivocarnos. Una persona del equipo la está haciendo a mano.</p>' . $ag . '</section>', '/');
+$filas = ''; foreach ($v['testigos'] as $t) $filas .= '<tr><td>' . h($t['zona']) . '</td><td>' . $t['m2'] . ' m²' . ($t['hab'] ? ' · ' . $t['hab'] . ' hab.' : '') . '</td><td>' . eur($t['precio']) . '</td><td>' . eur($t['eur_m2']) . '/m²</td></tr>';
+$como = $v['metodo'] === 'testigos' ? 'Calculado comparando tu vivienda con <b>' . $v['n'] . ' viviendas de la zona</b> con características parecidas, ajustando metros, estado, planta y extras.'
+    : 'Calculado con el precio medio de ' . h($v['zona']) . ' (' . eur($v['base']) . '/m²), ajustado por estado, planta y extras.' . ($v['n'] ? ' Además hemos encontrado ' . $v['n'] . ' ' . ($v['n'] === 1 ? 'vivienda comparable' : 'viviendas comparables') . ', que ves abajo.' : '');
+vista('Tu valoración | Inmobiliaria de Toledo', '', '<section class="cab-zona"><h1>' . ($n ? h($n) . ', esta' : 'Esta') . ' es la valoración de tu vivienda</h1><p class="entradilla">' . h(trim(($i['direccion'] ?: $i['zona']))) . ($i['m2'] ? ' · ' . $i['m2'] . ' m²' : '') . '</p><div class="resultado v-paso"><p>Precio medio de mercado</p><p class="res-precio">' . eur($v['valor']) . '</p><p class="res-rango">entre ' . eur($v['min']) . ' y ' . eur($v['max']) . '</p></div><p>' . $como . '</p>'
+    . ($filas ? '<h2>Viviendas de la zona que hemos usado</h2><table class="carac"><tr><th>Zona</th><th>Vivienda</th><th>Precio</th><th>Por metro</th></tr>' . $filas . '</table>' : '') . '<h2>El siguiente paso: verla</h2><p>Este precio está hecho sin visitar la casa. Con una visita comprobamos antigüedad, estado y calidades, y te damos el precio al que se puede vender.</p>' . $ag
+    . '<p class="fuente">Fecha: ' . date('d/m/Y', strtotime($v['fecha'])) . '. ' . h($v['fuente']) . ' y Catastro. Valoración orientativa: no es una tasación oficial ni sirve para el banco.</p></section>', '/');

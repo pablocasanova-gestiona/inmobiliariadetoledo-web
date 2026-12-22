@@ -205,7 +205,7 @@ def relativizar(doc, ruta):
 def bloque_precio(nombre, venta, alquiler):
     if not venta and not alquiler:
         return f"""<div class="dato-precio sin-dato"><p>Aún no hay un precio medio publicado para {e(nombre)}.
-Te damos el valor real de tu vivienda con <b>más de 10 testigos</b> (ventas comparables) en 24 horas.</p>
+Te damos el valor real de tu vivienda con <b>testigos reales de tu zona</b> (ventas comparables) en 24 horas.</p>
 <a class="btn" href="/valora-tu-vivienda/">Pedir valoración gratis</a></div>"""
     filas = ""
     if venta:
@@ -336,7 +336,7 @@ def p_inicio():
     f_html, f_sch = faq([
         ("¿Cuánto vale mi casa en Toledo?",
          f"El precio medio de oferta en Toledo capital es de {m2(Z.TOLEDO_VENTA)} €/m² ({Z.FECHA_PRECIOS}), pero cambia mucho de un barrio a otro. Con nuestro valorador pones la dirección, cogemos los metros de Catastro y te damos un precio al momento."),
-        ("¿La valoración es gratis?", "Sí. La valoración online y el informe con más de 10 testigos (viviendas comparables) son gratis y sin compromiso."),
+        ("¿La valoración es gratis?", "Sí. La valoración online y el informe con testigos reales de tu zona (viviendas comparables) son gratis y sin compromiso."),
         ("¿En qué zonas trabajáis?", "En Toledo capital y en los pueblos de alrededor: La Sagra hasta Illescas y Seseña, y los Montes de Toledo (Argés, Cobisa, Burguillos, Nambroca…)."),
     ])
     cuerpo = f"""
@@ -366,7 +366,7 @@ def p_inicio():
 <section class="seccion pasos">
   <h2>Vender tu casa con nosotros</h2>
   <ol>
-    <li><b>Valoración real.</b> Con más de 10 testigos: viviendas parecidas vendidas o anunciadas cerca de la tuya.</li>
+    <li><b>Valoración real.</b> Con testigos reales de tu zona: viviendas parecidas vendidas o anunciadas cerca de la tuya.</li>
     <li><b>Compradores ya buscando.</b> Cruzamos tu casa con las personas que nos han pedido aviso en tu zona.</li>
     <li><b>Publicidad en todos los portales</b> y en nuestras campañas, con fotos y plano.</li>
     <li><b>Te acompañamos hasta la firma</b> en el notario, con todos los papeles revisados.</li>
@@ -443,7 +443,7 @@ def p_valorar_zona(nombre, ruta, venta, alquiler, migas, zona_param, slug=None, 
     f_html, f_sch = faq([
         (f"¿Cuánto vale mi casa en {nombre}?",
          (f"El precio medio de oferta en {nombre} es de {m2(venta)} €/m² ({Z.FECHA_PRECIOS}). Multiplicado por los metros construidos de tu vivienda en Catastro da una primera cifra; luego se ajusta por estado, planta, ascensor, garaje y terraza."
-          if venta else f"Depende de la calle, los metros y el estado. Pon la dirección en el valorador y te damos un precio; si en {nombre} no hay datos suficientes, te lo damos en 24 horas con más de 10 testigos.")),
+          if venta else f"Depende de la calle, los metros y el estado. Pon la dirección en el valorador y te damos un precio; si en {nombre} no hay datos suficientes, te lo damos en 24 horas con testigos reales de tu zona.")),
         ("¿Necesito la referencia catastral?", "No. Basta con la dirección: el valorador busca tu vivienda en Catastro y coge los metros y el año de construcción."),
         ("¿Me vais a llamar?", "Solo si tú quieres. Te damos el precio en pantalla; si marcas que quieres el informe detallado, un agente te lo prepara."),
     ])
@@ -460,13 +460,13 @@ def p_valorar_zona(nombre, ruta, venta, alquiler, migas, zona_param, slug=None, 
 {('<p>' + e(ejemplo(venta, nombre)) + '</p>') if ejemplo(venta, nombre) else ''}
 <h2>Cómo calculamos lo que vale tu casa en {e(nombre)}</h2>
 <p>Primero buscamos tu vivienda en Catastro para tener los metros construidos reales y el año de construcción. Después aplicamos el precio medio por metro de la zona y lo ajustamos por lo que de verdad mueve el precio: estado, planta y ascensor, garaje, terraza, piscina y si es exterior.</p>
-<p>Si quieres vender, el siguiente paso es el informe con más de 10 testigos: viviendas parecidas a la tuya, cerca y recientes, con sus metros y precios. Es lo que te permite salir al mercado con un precio que se vende y defenderlo ante cualquier comprador.</p>
+<p>Si quieres vender, el siguiente paso es el informe con testigos reales de tu zona: viviendas parecidas a la tuya, cerca y recientes, con sus metros y precios. Es lo que te permite salir al mercado con un precio que se vende y defenderlo ante cualquier comprador.</p>
 <p><a href="/guias/cuanto-vale-mi-casa/">Cómo se calcula el precio de una vivienda</a> · <a href="/guias/vender-casa-en-toledo/">Guía para vender</a></p>
 </section>
 {f_html}
 """
     pagina(ruta, f"¿Cuánto vale mi casa en {nombre}? Valoración gratis online | Inmobiliaria de Toledo",
-           f"Valora gratis tu vivienda en {nombre}: pon la dirección, cogemos los metros de Catastro y te damos el precio al momento. Informe con más de 10 testigos.",
+           f"Valora gratis tu vivienda en {nombre}: pon la dirección, cogemos los metros de Catastro y te damos el precio al momento. Informe con testigos reales de tu zona.",
            cuerpo, migas=migas, schemas=[f_sch], prioridad="0.8")
 
 
@@ -565,14 +565,15 @@ def p_valorador():
   <label>Email<input name="email" type="email" autocomplete="email"></label>
   <label>¿Qué piensas hacer?<select name="intencion"><option value="vender">Vender</option><option value="alquilar">Alquilar</option><option value="saber">Solo saber lo que vale</option><option value="comprar-otra">Vender para comprar otra</option></select></label>
   <label>¿Cuándo?<select name="plazo"><option value="ya">Ya</option><option value="3m">En los próximos 3 meses</option><option value="6m">En 6 meses</option><option value="mas">Más adelante</option></select></label>
-  <label class="check"><input type="checkbox" name="informe" checked> Quiero también el informe detallado con más de 10 testigos (gratis)</label>
+  <label class="check"><input type="checkbox" name="informe" checked> Quiero también el informe detallado, con 10 testigos o los más cercanos a esa cifra (gratis)</label>
+  <label class="check"><input type="checkbox" name="comercial" value="1"> Quiero que me escribáis por WhatsApp para actualizar la valoración y contarme vuestros servicios (opcional)</label>
   <label class="check"><input type="checkbox" name="rgpd" required> He leído la <a href="/privacidad/" target="_blank">política de privacidad</a> y acepto que {e(C.MARCA)} use mis datos para darme la valoración y contactarme sobre ella.</label>
   <button class="btn" type="submit">Ver el precio de mi casa</button>
   <p class="form-msg" role="status"></p>
 </form>
 
 <section id="v-paso4" class="v-paso" hidden aria-live="polite"></section>
-<p class="aviso-legal-v">Valoración orientativa calculada con precios medios de oferta de la zona y los datos públicos de Catastro. No es una tasación oficial ni sirve para el banco.</p>
+<p class="aviso-legal-v">Valoración orientativa: precio medio de mercado de la zona, apoyado en viviendas comparables cuando las hay, y datos públicos de Catastro. No es una tasación oficial ni sirve para el banco.</p>
 </section>
 """
     pagina("/valora-tu-vivienda/", "Valora tu vivienda gratis: ¿cuánto vale tu casa en Toledo? | Inmobiliaria de Toledo",
@@ -681,14 +682,14 @@ def p_vender():
     cuerpo = f"""<section class="cab-zona"><h1>Vender tu casa en Toledo</h1>
 <p class="entradilla">Te decimos lo que vale, la enseñamos a quien de verdad puede comprarla y te acompañamos hasta el notario.</p></section>
 <section class="seccion pasos"><ol>
-<li><b>Valoración con más de 10 testigos.</b> Viviendas parecidas a la tuya, vendidas o anunciadas cerca, con sus metros y precios.</li>
+<li><b>Valoración con testigos reales de tu zona.</b> Viviendas parecidas a la tuya, vendidas o anunciadas cerca, con sus metros y precios.</li>
 <li><b>Revisamos los papeles:</b> nota simple del Registro, Catastro, certificado energético y cargas.</li>
 <li><b>Fotos, plano y anuncio</b> en los principales portales y en nuestras campañas.</li>
 <li><b>Compradores filtrados:</b> solo visitan quienes pueden pagarla.</li>
 <li><b>Arras, contrato y notario</b> con todo revisado.</li></ol>
 <a class="btn btn-grande" href="/valora-tu-vivienda/">Empezar por la valoración gratis</a></section>"""
     pagina("/vender/", "Vender tu casa en Toledo · Valoración gratis | Inmobiliaria de Toledo",
-           "Vende tu casa o piso en Toledo y alrededores: valoración con más de 10 testigos, papeles revisados, publicidad en portales y compradores filtrados.",
+           "Vende tu casa o piso en Toledo y alrededores: valoración con testigos reales de tu zona, papeles revisados, publicidad en portales y compradores filtrados.",
            cuerpo, migas=[("Inicio", "/"), ("Vender", "/vender/")], prioridad="0.9")
 
 
@@ -705,19 +706,66 @@ def p_contacto():
 
 
 def p_legales():
-    pend = '<p class="pendiente">Texto legal pendiente de revisión por el Director Jurídico antes de publicar el dominio.</p>'
-    priv = f"""<section class="cab-zona legal"><h1>Política de privacidad</h1>{pend}
-<h2>Responsable</h2><p>{e(C.RAZON_SOCIAL)}{(', CIF ' + e(C.CIF)) if C.CIF else ''}. {e(C.DIRECCION)}, {e(C.CP)} {e(C.CIUDAD)}. {e(C.EMAIL)}.</p>
-<h2>Para qué usamos tus datos</h2><p>Para darte la valoración que pides, avisarte de inmuebles que encajan con lo que buscas y contestar a tus mensajes. Solo te contactamos sobre lo que has pedido.</p>
-<h2>Base legal</h2><p>Tu consentimiento, que puedes retirar cuando quieras.</p>
-<h2>Cuánto tiempo</h2><p>Mientras dure tu solicitud y, después, el tiempo que exija la ley.</p>
-<h2>A quién se ceden</h2><p>A nadie, salvo obligación legal.</p>
-<h2>Tus derechos</h2><p>Acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a {e(C.EMAIL)}. También puedes reclamar ante la Agencia Española de Protección de Datos.</p></section>"""
+    tit = f"{e(C.RAZON_SOCIAL)}, NIF {e(C.CIF)}"
+    priv = f"""<section class="cab-zona legal"><h1>Política de privacidad</h1>
+<h2>Responsable</h2><p>{tit}. Domicilio social: {e(C.DOMICILIO_SOCIAL)}. Oficina: {e(C.DIRECCION)}, {e(C.CP)} {e(C.CIUDAD)}. Correo: {e(C.EMAIL)}.</p>
+<h2>Qué datos usamos</h2><p>Los que escribes en los formularios (nombre, teléfono, correo y lo que nos cuentas) y los datos públicos de Catastro de la vivienda que quieres valorar.</p>
+<h2>Para qué y con qué base legal</h2><ul>
+<li><b>Darte la valoración, la información o la visita que pides, y hablar contigo sobre ella.</b> Base: tu solicitud y tu consentimiento.</li>
+<li><b>Enviarte por WhatsApp, correo o teléfono seguimiento comercial, valoraciones actualizadas o viviendas que te encajen.</b> Solo si marcas la casilla. Base: tu consentimiento.</li>
+<li><b>Gestionar el encargo de venta, compra o alquiler.</b> Base: el contrato.</li></ul>
+<p>Puedes retirar tu consentimiento cuando quieras contestando «no quiero más mensajes» o escribiendo a {e(C.EMAIL)}. No afecta a lo que ya se haya hecho.</p>
+<h2>Cuánto tiempo</h2><p>Mientras dure tu solicitud o tu consentimiento y, después, el tiempo que exija la ley.</p>
+<h2>Quién los recibe</h2><p>No los vendemos. Solo acceden a ellos los proveedores que nos prestan servicio de alojamiento, correo y mensajería, y las administraciones cuando la ley obliga. Algún proveedor de mensajería puede tratar datos fuera del Espacio Económico Europeo con las garantías que exige la normativa.</p>
+<h2>La valoración online</h2><p>El precio lo calcula un programa con precios de la zona, viviendas comparables y los datos de Catastro. Es orientativo y no produce efectos legales. Puedes pedir que lo revise una persona.</p>
+<h2>Tus derechos</h2><p>Acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a {e(C.EMAIL)}. También puedes reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).</p></section>"""
     pagina("/privacidad/", "Política de privacidad | Inmobiliaria de Toledo", "Política de privacidad de Inmobiliaria de Toledo.", priv, indexar=False)
     pagina("/aviso-legal/", "Aviso legal | Inmobiliaria de Toledo", "Aviso legal.",
-           f'<section class="cab-zona legal"><h1>Aviso legal</h1>{pend}<p>Titular: {e(C.RAZON_SOCIAL)}. {e(C.DIRECCION)}, {e(C.CP)} {e(C.CIUDAD)}.</p></section>', indexar=False)
+           f"""<section class="cab-zona legal"><h1>Aviso legal</h1>
+<h2>Titular</h2><p>{tit}. Domicilio social: {e(C.DOMICILIO_SOCIAL)}. Oficina: {e(C.DIRECCION)}, {e(C.CP)} {e(C.CIUDAD)}. {e(C.REGISTRO)}. Correo: {e(C.EMAIL)}.{(' Teléfono: ' + e(C.TELEFONO) + '.') if C.TELEFONO else ''}</p>
+<h2>Uso de la web</h2><p>Los precios, superficies y características de los inmuebles son informativos y pueden cambiar. Las valoraciones son orientativas y no son una tasación oficial.</p>
+<h2>Contenidos</h2><p>Los textos, el diseño y la marca de esta web son de su titular o se usan con permiso. Los datos de Catastro proceden de la Dirección General del Catastro.</p></section>""", indexar=False)
     pagina("/cookies/", "Cookies | Inmobiliaria de Toledo", "Política de cookies.",
            f'<section class="cab-zona legal"><h1>Política de cookies</h1><p>Esta web no usa cookies de publicidad ni de análisis. Contamos las visitas con los registros de nuestro servidor, sin cookies y sin identificar a nadie: la huella técnica que evita contar dos veces cambia cada día y se borra, y solo guardamos totales. Solo usa almacenamiento técnico imprescindible para que funcionen los formularios.</p></section>', indexar=False)
+
+
+def p_cinco():
+    """Página de las campañas de Meta: valoración gratis con cinco datos."""
+    opciones = '<option value="TOLEDO">Toledo</option>' + "".join(f'<option value="{e(m[1].upper())}">{e(m[1])}</option>' for m in Z.MUNICIPIOS)
+    distritos = "".join(f'<option value="{d[0]}">{e(d[1])}</option>' for d in Z.DISTRITOS)
+    cuerpo = f"""
+<section class="valorador" id="cinco">
+<h1>Tu casa, valorada gratis con solo 5 datos</h1>
+<p class="entradilla">Online, sin visitas y al momento. Te damos el precio medio de mercado, apoyado en viviendas parecidas de tu zona.</p>
+<form id="f5" class="v-paso" novalidate>
+  <p class="d5"><b>1</b> ¿Dónde está?</p>
+  <label>Municipio<select id="c-mun">{opciones}</select></label>
+  <label id="c-dis-l">Barrio<select id="c-dis"><option value="">Elige el barrio</option>{distritos}</select></label>
+  <label>Calle<input id="c-calle" autocomplete="off" placeholder="Escribe el nombre y elígela de la lista"><ul id="c-calles" class="sugerencias" role="listbox"></ul></label>
+  <label>Número<input id="c-num" inputmode="numeric"></label>
+  <div id="c-pisos"></div>
+  <label><span class="d5"><b>2</b> ¿Qué es?</span><select id="c-tipo"><option value="piso">Piso</option><option value="atico">Ático</option><option value="duplex">Dúplex</option><option value="chalet">Casa o chalet</option></select></label>
+  <label><span class="d5"><b>3</b> ¿Cómo está?</span><select id="c-estado"><option value="bueno">En buen estado</option><option value="reformado">Reformada</option><option value="reformar">Para reformar</option><option value="nuevo">Obra nueva</option></select></label>
+  <label><span class="d5"><b>4</b> Tu nombre y apellidos</span><input id="c-nombre" autocomplete="name"></label>
+  <label><span class="d5"><b>5</b> Tu móvil</span><input id="c-tel" inputmode="tel" autocomplete="tel"></label>
+  <label class="check"><input type="checkbox" id="c-rgpd"> He leído la <a href="/privacidad/" target="_blank">política de privacidad</a> y quiero recibir la valoración de mi vivienda, también por WhatsApp.</label>
+  <label class="check"><input type="checkbox" id="c-com"> Quiero que me escribáis por WhatsApp para actualizar la valoración y contarme vuestros servicios (opcional).</label>
+  <button class="btn btn-grande" type="submit">Ver lo que vale mi casa</button>
+  <p class="form-msg" role="status"></p>
+</form>
+<section id="r5" class="v-paso" hidden aria-live="polite"></section>
+<p class="aviso-legal-v">Valoración orientativa con precios de la zona, viviendas comparables y datos públicos de Catastro. No es una tasación oficial.</p>
+</section>"""
+    pagina("/valora-en-5-datos/", "Valora gratis tu casa con 5 datos | Inmobiliaria de Toledo", "Valoración gratis y online de tu vivienda en Toledo y alrededores con solo 5 datos.", cuerpo, indexar=False,
+           extra_head='<script src="/assets/js/cinco.js" defer></script>')
+
+
+def p_plantilla():
+    """Molde de las páginas que genera el CRM (ficha, agenda, valoración y dossier)."""
+    pagina("/%%RUTA%%/", "%%TITULO%%", "%%DESC%%", "%%CUERPO%%", indexar=False)
+    viejo = os.path.join(OUT, "%%RUTA%%")
+    shutil.move(os.path.join(viejo, "index.html"), os.path.join(OUT, "crm", "_plantilla.html"))
+    os.rmdir(viejo)
 
 
 def p_guias():
@@ -832,6 +880,8 @@ def main():
 
     p_inicio()
     p_valorador()
+    p_cinco()
+    p_plantilla()
     p_buscar()
     p_vender()
     p_contacto()
@@ -879,7 +929,7 @@ def main():
             f.write(f"<url><loc>{BASE}{ruta}</loc><lastmod>{lm}</lastmod><priority>{pr}</priority></url>\n")
         f.write("</urlset>\n")
     with open(os.path.join(OUT, "robots.txt"), "w") as f:
-        f.write(f"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /crm/\nSitemap: {BASE}/sitemap.xml\n")
+        f.write(f"User-agent: *\nAllow: /\nAllow: /api/inmuebles.php\nDisallow: /api/\nDisallow: /crm/\nSitemap: {BASE}/sitemap.xml\nSitemap: {BASE}/api/inmuebles.php?mapa=1\n")
     with open(os.path.join(OUT, "llms.txt"), "w", encoding="utf-8") as f:
         f.write(f"# {C.MARCA}\n\n> Inmobiliaria en Toledo capital y alrededores (La Sagra hasta Illescas y Seseña; Montes de Toledo). Compra, venta y alquiler de viviendas y valoración gratis online con datos de Catastro.\n\n"
                 f"- Oficina: {C.DIRECCION}, {C.CP} {C.CIUDAD}\n- Email: {C.EMAIL}\n- Valorador: {BASE}/valora-tu-vivienda/\n- Zonas: {BASE}/zonas/\n- Blog: {BASE}/blog/\n")

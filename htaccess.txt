@@ -7,9 +7,9 @@ ErrorDocument 404 /404.html
 <IfModule mod_rewrite.c>
 RewriteEngine On
 # www obligatorio. El paso a HTTPS se activa cuando el certificado esté puesto (ver FORZAR_HTTPS en README):
-# hasta entonces, forzar https daría error de seguridad en el navegador.
+# hasta entonces, forzar https daría error de seguridad en el navegador. (Certificado puesto el 22/12/2026: el salto va ya a https.)
 RewriteCond %{HTTP_HOST} ^inmobiliariadetoledo\.com$ [NC]
-RewriteRule ^ http://www.inmobiliariadetoledo.com%{REQUEST_URI} [L,R=302]
+RewriteRule ^ https://www.inmobiliariadetoledo.com%{REQUEST_URI} [L,R=302]
 # Direcciones de la web antigua que Google aún enseña: a su página equivalente (22/12/2026). No quitar en un año.
 RewriteRule ^noticias-3(/.*)?$ https://www.inmobiliariadetoledo.com/blog/ [R=301,L,QSD]
 RewriteRule ^inmobiliaria-de-toledo-2/valoraciones/?$ https://www.inmobiliariadetoledo.com/valora-tu-vivienda/ [R=301,L,QSD]
@@ -22,6 +22,14 @@ RewriteRule ^aviso-legal-y-politica-de-privacidad/?$ https://www.inmobiliariadet
 # Nada de ficheros internos de la API
 RewriteRule ^api/_ - [F,L]
 RewriteRule ^crm/_ - [F,L]
+# Páginas del cliente que salen del CRM
+RewriteRule ^inmueble/(IT-\d+)/?$ crm/ficha.php?ref=$1 [L]
+RewriteRule ^inmueble/(IT-\d+)/foto/(\d+)$ crm/ficha.php?ref=$1&foto=$2 [L]
+RewriteRule ^ficha/([a-f0-9]{32})/?$ crm/ficha.php?t=$1 [L]
+RewriteRule ^ficha/([a-f0-9]{32})/foto/(\d+)$ crm/ficha.php?t=$1&foto=$2 [L]
+RewriteRule ^valoracion/([a-f0-9]{32})/?$ crm/valoracion.php?t=$1 [L]
+RewriteRule ^agenda/([a-f0-9]{32})/?$ crm/agenda.php?t=$1 [L]
+RewriteRule ^dossier/?$ crm/dossier.php [L]
 # Informes de valoración para el cliente (enlace que se envía por WhatsApp)
 RewriteRule ^informe/([a-f0-9]{32})/?$ crm/informe.php?t=$1 [L,QSA]
 RewriteRule ^informe/([a-f0-9]{32})/sin-fotos/?$ crm/informe.php?t=$1&f=sinfotos [L,QSA]

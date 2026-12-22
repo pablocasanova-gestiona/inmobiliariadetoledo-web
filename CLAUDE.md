@@ -44,3 +44,12 @@ Web estática generada con Python (`gen.py`) + API en PHP (`api/`). Inmobiliaria
 - Lector de Idealista comprobado con una alerta real; Fotocasa y pisos.com tienen lector genérico hasta tener su primera alerta real.
 - Cada anuncio → testigo (oferta, con enlace). Si no hay señales de agencia → paso de captación con prevaloración orientativa. El primer contacto lo hace una persona por el canal del anuncio; el seguimiento automático por WhatsApp solo después de que el propietario conteste o pida la valoración.
 - Cron cada hora en el servidor: `php crm/_alertas.php`.
+
+## Niveles, proceso y publicación (22/12/2026, pedido por Pablo)
+- **Niveles** (`crm/_permisos.php`): Dirección, Coordinación, Jefe de Ventas, Comercial. Cada orden nueva de la API va en `CRM_ACCIONES` con su permiso y, si toca una ficha, en `perm_guardia`. Dirección lo puede todo; el resto se cambia en Equipo. Contraseña: mínimo 10, letras y números. «Mantener conectado» 30 días y «Recuperar contraseña» por correo (en la base solo la huella).
+- **Proceso** (`crm/_proceso.php`): fases y pasos de vendedor y comprador, con sus textos. Todo lo que se dice al cliente tiene que ser verdad: la valoración de los 20 días se recalcula con datos (Pablo pidió subirla un 1 % fijo; no se hace), «tenemos clientes que buscan» solo sale si hay cruces, y se dice cuántos testigos hay.
+- **WhatsApp automático y bot: preparados, sin conectar** (decisión de Pablo). El mensaje sale escrito y lo envía una persona. Para conectar: enviar desde `proc_tarjetas` los pasos con `mensaje=true` y llamar a `proc_respuesta(...,'enviado')`. Sin `consentimiento` no hay mensajes comerciales: se llama.
+- **Páginas del cliente** (`_vista.php`): `/valoracion/`, `/agenda/`, `/ficha/`, `/dossier/`, `/inmueble/IT-…/`. Plantilla generada por `gen.py` (`p_plantilla`). El dossier no se abre hasta que Dirección lo aprueba.
+- **Publicar** (`_publicar.php`): solo con ficha completa y contrato subido. WEB al momento (`/api/inmuebles.php`); los demás portales, a mano hasta tener conexión.
+- **Campañas de Meta**: llevan a `/valora-en-5-datos/?utm_source=meta&utm_campaign=…`; el contacto entra con origen «Campaña Meta».
+- Facturación: solo la pestaña (aparcado). Firma de contratos: la diseña Dignalia.

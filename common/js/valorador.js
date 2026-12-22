@@ -142,7 +142,7 @@
     var s = $('#v-paso4');
     if (!j.valor) {
       s.innerHTML = '<div class="resultado"><h2>Gracias, ' + esc(d.nombre) + '</h2><p>En esta zona no hay suficientes datos públicos para darte el precio al momento sin equivocarnos. ' +
-        '<b>Te lo preparamos con más de 10 testigos y te lo enviamos en 24 horas.</b></p></div>';
+        '<b>Te lo prepara una persona del equipo con viviendas parecidas a la tuya y te lo enviamos.</b></p></div>';
       return;
     }
     s.innerHTML = '<div class="resultado"><p>' + esc(d.nombre) + ', tu vivienda vale aproximadamente</p>' +
@@ -150,8 +150,8 @@
       '<p class="res-rango">entre ' + eur(j.valor.min) + ' y ' + eur(j.valor.max) + '</p>' +
       '<div class="res-cajas"><div><b>' + eur(j.valor.m2) + '/m²</b><br>precio estimado por metro</div>' +
       (j.alquiler ? '<div><b>' + eur(j.alquiler.medio) + '/mes</b><br>si la alquilas</div>' : '') +
-      '<div><b>' + esc(j.zona) + '</b><br>precio medio zona: ' + eur(j.base) + '/m²</div></div>' +
-      (d.informe ? '<p><b>Ahora te preparamos el informe con más de 10 testigos</b> (ventas comparables cerca de tu casa) y te lo enviamos.</p>' : '') +
+      '<div><b>' + esc(j.zona) + '</b><br>precio medio zona: ' + (j.base ? eur(j.base) + '/m²' : 'sin dato')+ '</div></div>' +
+      window.testigosHtml(j) + (d.informe ? '<p><b>Ahora te preparamos el informe completo</b> con los testigos de tu zona y te lo enviamos.</p>' : '') +
       '<p class="fuente">Base: ' + esc(j.fuente) + ' y metros de Catastro, ajustado por estado, planta, ascensor, garaje, terraza y orientación.</p></div>';
   }
   function esc(t) { var x = document.createElement('span'); x.textContent = t == null ? '' : String(t); return x.innerHTML; }

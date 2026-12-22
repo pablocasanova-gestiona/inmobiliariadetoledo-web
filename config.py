@@ -4,7 +4,9 @@
 DOMINIO = "https://www.inmobiliariadetoledo.com"
 MARCA = "Inmobiliaria de Toledo"
 RAZON_SOCIAL = "IWEI, S.L."  # titular de la web (decisión de Pablo, 21/12/2026)
-CIF = ""  # pendiente de Pablo
+CIF = "B19455906"
+DOMICILIO_SOCIAL = "Plaza Jacinto Benavente, 2, Esc. 1, 2.º A, 28012 Madrid"
+REGISTRO = "Registro Mercantil de Madrid, sección 8, hoja M-833544, inscripción 1.ª"
 DIRECCION = "C/ Aljibillo, 1"
 CP = "45002"
 CIUDAD = "Toledo"

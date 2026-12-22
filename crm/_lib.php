@@ -12,6 +12,8 @@ const CRM_ESTADOS_INM = ['captacion' => 'En captación', 'en_venta' => 'En venta
 const CRM_TIPOS_INM = ['piso' => 'Piso', 'atico' => 'Ático', 'duplex' => 'Dúplex', 'estudio' => 'Estudio', 'chalet' => 'Chalet / casa', 'adosado' => 'Adosado', 'rustica' => 'Finca rústica', 'local' => 'Local', 'oficina' => 'Oficina', 'garaje' => 'Garaje', 'trastero' => 'Trastero', 'terreno' => 'Terreno', 'nave' => 'Nave', 'edificio' => 'Edificio'];
 const CRM_ACTIVIDADES = ['nota' => 'Nota', 'llamada' => 'Llamada', 'whatsapp' => 'WhatsApp', 'email' => 'Correo', 'visita' => 'Visita', 'tarea' => 'Tarea', 'oferta' => 'Oferta'];
 
+require_once __DIR__ . '/_permisos.php';
+
 function crm_privado(): string {
     $dir = getenv('INMO_PRIVADO') ?: dirname(__DIR__, 2) . '/privado';
     if (!is_dir($dir)) @mkdir($dir, 0750, true);
@@ -48,6 +50,7 @@ function crm_bd(): PDO {
     $p->exec('CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT)');
     $p->exec('CREATE INDEX IF NOT EXISTS i_cont_etapa ON contactos(etapa); CREATE INDEX IF NOT EXISTS i_act_fecha ON actividades(hecha, fecha);
         CREATE INDEX IF NOT EXISTS i_act_cont ON actividades(contacto_id); CREATE INDEX IF NOT EXISTS i_act_inm ON actividades(inmueble_id)');
+    perm_tablas($p);
     return $p;
 }
 
@@ -78,6 +81,7 @@ function crm_sesion(): void {
 
 function crm_usuario(): ?array {
     crm_sesion();
+    if (empty($_SESSION['uid']) && !empty($_COOKIE['crm_rec']) && ($rec = acceso_usuario((string)$_COOKIE['crm_rec'], 'recordar'))) { session_regenerate_id(true); $_SESSION['uid'] = $rec; } // «Mantener conectado»
     if (empty($_SESSION['uid'])) return null;
     $s = crm_bd()->prepare('SELECT id,email,nombre,rol FROM usuarios WHERE id=? AND activo=1');
     $s->execute([$_SESSION['uid']]);
@@ -134,11 +138,16 @@ function crm_importar_web(): int {
         $origen = ['valoracion' => 'web-valoracion', 'aviso' => 'web-aviso', 'contacto' => 'web-contacto'][$r['tipo']] ?? 'otro';
         $op = ''; $pres = null; $zonas = '';
         if ($r['tipo'] === 'aviso') { $op = in_array($d['operacion'] ?? '', ['venta', 'alquiler'], true) ? ($d['operacion'] === 'venta' ? 'compra' : 'alquiler') : ''; $pres = crm_int($d['presupuesto'] ?? ''); $zonas = (string)$r['zona']; if ($op === 'alquiler') $tipo = 'inquilino'; }
+        $pag = (string)($d['pagina'] ?? ''); parse_str((string)parse_url($pag, PHP_URL_QUERY), $utm);
+        if (preg_match('/meta|facebook|instagram/i', (string)($utm['utm_source'] ?? ''))) $origen = 'meta';
+        $permiso = ['valoracion' => !empty($d['contacto']['comercial']), 'aviso' => true, 'contacto' => !empty($d['comercial'])][$r['tipo']] ?? false; // solo quien lo marca recibe mensajes comerciales
+        $interes = null;
+        if ($r['tipo'] === 'contacto' && preg_match('/^IT-\d+$/', (string)($d['ref'] ?? ''))) { $si = $p->prepare('SELECT id, operacion FROM inmuebles WHERE ref=?'); $si->execute([$d['ref']]); if ($fi = $si->fetch()) { $interes = (int)$fi['id']; $tipo = $fi['operacion'] === 'alquiler' ? 'inquilino' : 'comprador'; } }
         $notas = $r['tipo'] === 'contacto' ? trim('Mensaje desde la web' . (!empty($d['ref']) ? ' (inmueble ' . $d['ref'] . ')' : '') . ': ' . ($d['mensaje'] ?? '')) : '';
         if ($r['tipo'] === 'valoracion') {
             $c = $d['contacto'] ?? [];
             $notas = trim('Ha valorado su vivienda en la web' . ($r['valor'] ? ': ' . number_format((int)$r['valor'], 0, ',', '.') . ' €' : '') . '.'
-                . (!empty($c['intencion']) ? ' Intención: ' . $c['intencion'] . '.' : '') . (!empty($c['plazo']) ? ' Plazo: ' . $c['plazo'] . '.' : '') . (!empty($c['informe']) ? ' Quiere informe.' : ''));
+                . (!empty($c['intencion']) ? ' Intención: ' . $c['intencion'] . '.' : '') . (!empty($c['plazo']) ? ' Plazo: ' . $c['plazo'] . '.' : '') . (!empty($c['informe']) ? ' Quiere informe.' : '') . (!empty($utm['utm_campaign']) ? ' Campaña: ' . crm_txt($utm['utm_campaign'], 80) . '.' : ''));
         }
         $ya = crm_duplicado((string)$r['telefono'], (string)$r['email']);
         $momento = $r['creado'] ?: crm_ahora();
@@ -149,10 +158,16 @@ function crm_importar_web(): int {
             $p->prepare('INSERT INTO actividades (creado,contacto_id,tipo,texto,hecha) VALUES (?,?,?,?,1)')->execute([$momento, $cid, 'nota', 'Ha vuelto a escribir por la web (' . (CRM_ORIGENES[$origen] ?? $origen) . '). ' . $notas]);
         } else {
         $p->prepare('INSERT INTO contactos (creado,actualizado,nombre,apellidos,telefono,email,tipo,origen,etapa,operacion,zonas,presupuesto,notas,consentimiento,web_id,proxima_accion,proxima_fecha)
-            VALUES (?,?,?,?,?,?,?,?,\'nuevo\',?,?,?,?,1,?,?,?)')
-          ->execute([$momento, crm_ahora(), $r['nombre'] ?? '', $r['apellidos'] ?? '', $r['telefono'] ?? '', $r['email'] ?? '', $tipo, $origen, $op, $zonas, $pres, $notas, (int)$r['id'],
+            VALUES (?,?,?,?,?,?,?,?,\'nuevo\',?,?,?,?,?,?,?,?)')
+          ->execute([$momento, crm_ahora(), $r['nombre'] ?? '', $r['apellidos'] ?? '', $r['telefono'] ?? '', $r['email'] ?? '', $tipo, $origen, $op, $zonas, $pres, $notas, (int)$permiso, (int)$r['id'],
             'Llamar: contacto nuevo de la web', date('Y-m-d')]);
         $cid = (int)$p->lastInsertId();
+        }
+        if ($ya && $permiso) $p->prepare('UPDATE contactos SET consentimiento=1 WHERE id=?')->execute([$cid]);
+        if ($interes && function_exists('proc_crear')) { // pide un piso concreto: entra en INFORMACIÓN con ese piso
+            $sx = $p->prepare("SELECT id FROM procesos WHERE tipo='comprador' AND contacto_id=?"); $sx->execute([$cid]);
+            if ($pid = $sx->fetchColumn()) { $p->prepare('UPDATE procesos SET inmueble_id=?, no_escribir=0 WHERE id=?')->execute([$interes, $pid]); proc_mover((int)$pid, 'informacion', 'ficha', proc_en('now')); }
+            else proc_crear('comprador', $cid, $interes, 'informacion', 'ficha');
         }
         if ($r['tipo'] === 'contacto' && preg_match('/^VAL-\d{4}-(\d+)$/', (string)($d['ref'] ?? ''), $mv)) { // pide visita desde su informe de valoración
             $sv = $p->prepare('SELECT inmueble_id FROM valoraciones WHERE id=?'); $sv->execute([(int)$mv[1]]); $iv = $sv->fetchColumn() ?: null;
@@ -166,7 +181,7 @@ function crm_importar_web(): int {
             $tipoInm = crm_opcion($v['tipo'] ?? 'piso', CRM_TIPOS_INM, 'piso');
             $p->prepare('INSERT INTO inmuebles (creado,actualizado,operacion,tipo,estado,valor_estimado,m2,hab,banos,planta,ascensor,garaje,terraza,piscina,exterior,conservacion,zona,direccion,rc,propietario_id)
                 VALUES (?,?,\'venta\',?,\'captacion\',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-              ->execute([$momento, crm_ahora(), $tipoInm, $r['valor'] ?: null, $m2, crm_int($v['hab'] ?? ''), crm_int($v['banos'] ?? ''), crm_txt($v['planta'] ?? '', 10),
+              ->execute([$momento, crm_ahora(), $tipoInm, $r['valor'] ?: null, $m2, crm_int($v['habitaciones'] ?? $v['hab'] ?? ''), crm_int($v['banos'] ?? ''), crm_txt($v['planta'] ?? '', 10),
                 crm_bool($v['ascensor'] ?? 0), crm_bool($v['garaje'] ?? 0), crm_bool($v['terraza'] ?? 0), crm_bool($v['piscina'] ?? 0), crm_bool($v['exterior'] ?? 0),
                 crm_txt($v['estado'] ?? '', 20), (string)$r['zona'], (string)$r['direccion'], (string)$r['ref_catastral'], $cid]);
             crm_ref((int)$p->lastInsertId());
