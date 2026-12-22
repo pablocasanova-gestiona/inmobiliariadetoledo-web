@@ -84,6 +84,8 @@ async function panel() {
   const hh = new Date().getHours(), saludo = hh < 6 ? 'Buenas noches' : hh < 14 ? 'Buenos días' : hh < 21 ? 'Buenas tardes' : 'Buenas noches';
   app.innerHTML = `<h1>${saludo}, ${esc(YO.nombre.split(' ')[0])}</h1>
   ${d.importados ? `<div class="caja"><b>${d.importados}</b> contacto(s) nuevo(s) llegados por la web desde la última vez. Ya están en tu lista.</div>` : ''}
+  <div id="guia"><p class="nota">Preparando tu día…</p></div>
+  <details class="resumen"><summary>Resumen de la oficina</summary>
   <div class="cifras">
     ${cif(c.sin_atender, 'Sin atender (nuevos)', '#contactos/nuevo', c.sin_atender ? 'mal' : 'ok')}
     ${cif(c.vencidas, 'Seguimientos vencidos', '#tareas', c.vencidas ? 'mal' : 'ok')}
@@ -96,9 +98,48 @@ async function panel() {
   <h2>Embudo</h2><div class="embudo">${Object.entries(L.etapas).map(([k, v]) => `<div>${eti(k)} ${d.embudo[k] || 0}</div>`).join('')}</div>
   <div class="acciones"><a class="btn" href="#c/nuevo">+ Contacto</a><a class="btn sec" href="#i/nuevo">+ Inmueble</a></div>
   <div class="dos"><div><h2>Qué hay que hacer</h2>${listaPend(d.pendientes.slice(0, 15))}</div>
-  <div><h2>Últimos contactos</h2><div class="lista">${d.recientes.map(filaContacto).join('') || '<p class="vacia">Todavía no hay contactos.</p>'}</div></div></div>`;
+  <div><h2>Últimos contactos</h2><div class="lista">${d.recientes.map(filaContacto).join('') || '<p class="vacia">Todavía no hay contactos.</p>'}</div></div></div></details>`;
+  guia();
   app.querySelectorAll('[data-h]').forEach(x => x.onclick = () => { const [v, f] = x.dataset.h.slice(1).split('/'); sessionStorage.setItem('filtro-' + v, f || ''); location.hash = '#' + v; if (v === location.hash.slice(1)) ruta(); });
   enganchar();
+}
+
+// ---------- «Tu día, paso a paso»: una tarjeta cada vez; el sistema dice qué hacer, qué decir y programa lo siguiente ----------
+let GUIA = null, GUIA_I = 0;
+async function guia(r) {
+  try { GUIA = r || await api('guia'); } catch (er) { $('#guia').innerHTML = '<p class="error">' + esc(er.message) + '</p>'; return; }
+  GUIA_I = 0; pintarGuia();
+}
+function pintarGuia() {
+  const g = GUIA, P = g.pasos, el = $('#guia'); if (!el) return;
+  const total = P.length + g.hechos_hoy;
+  const barra = `<div class="g-prog"><div data-w="${total ? Math.round(g.hechos_hoy / total * 100) : 100}"></div></div><p class="g-cont"><b>${g.hechos_hoy}</b> hechos hoy · <b>${P.length}</b> por hacer</p>`;
+  if (!P.length) { el.innerHTML = `<section class="g-card ok"><h2>🎉 Lo tienes todo al día</h2><p>No hay nada pendiente ahora mismo. Buen momento para buscar testigos o captar en tu zona.</p>${barra}</section>`; el.querySelectorAll('[data-w]').forEach(b => b.style.width = b.dataset.w + '%'); return; }
+  const x = P[Math.min(GUIA_I, P.length - 1)];
+  const R = g.resultados;
+  el.innerHTML = `<section class="g-card ${x.aplazado ? 'aplazado' : ''}">
+    <div class="g-top"><span class="g-paso">Paso ${GUIA_I + 1} de ${P.length}</span>${barra}</div>
+    <h2><span class="g-ico">${x.icono}</span> ${esc(x.titulo)}</h2>
+    <p class="g-porque">${esc(x.porque)}</p>
+    ${x.guion ? `<div class="g-guion"><small>${x.anuncio_url ? 'Mensaje para el formulario del anuncio' : 'Qué decir'}</small><p>${esc(x.guion)}</p><button class="btn peq sec" id="gCopia">Copiar</button></div>` : ''}
+    <div class="g-acc">
+      ${x.telefono ? `<a class="btn grande" href="tel:${esc(tel(x.telefono))}">📞 Llamar ${esc(x.telefono)}</a>` : ''}
+      ${x.telefono && x.whatsapp ? `<a class="btn grande sec" target="_blank" rel="noopener" href="https://wa.me/${wa(x.telefono)}?text=${encodeURIComponent(x.guion || '')}">💬 WhatsApp</a>` : ''}
+      ${x.telefono && !x.whatsapp ? `<span class="nota">WhatsApp: este cliente aún no ha dado permiso. Llámale.</span>` : ''}
+      ${x.anuncio_url ? `<a class="btn grande" target="_blank" rel="noopener" href="${esc(x.anuncio_url)}">Abrir el anuncio y escribirle</a>` : ''}
+      ${x.enlace ? `<a class="btn grande" href="${esc(x.enlace)}">Abrir y hacerlo ahora</a>` : x.contacto_id ? `<a class="btn peq sec" href="#c/${x.contacto_id}">Ver ficha</a>` : ''}
+    </div>
+    <label class="g-nota">Nota (opcional)<input id="gNota" placeholder="Ej.: prefiere que le llamen por la tarde"></label>
+    <p class="g-preg">¿Qué ha pasado?</p>
+    <div class="g-res">${x.resultados.map(k => `<button class="btn ${k === 'luego' ? 'sec' : k === 'no_interesa' ? 'g-no' : k === 'cita' || k === 'interesa' ? 'bien' : ''}" data-res="${k}">${esc(R[k])}</button>`).join('')}</div>
+    ${P.length > 1 ? `<details class="g-sig"><summary>Después: ${P.slice(GUIA_I + 1, GUIA_I + 4).map(y => esc(y.titulo)).join(' · ')}${P.length - GUIA_I > 4 ? '…' : ''}</summary>
+      <ol>${P.map((y, i) => `<li class="${i === GUIA_I ? 'act' : ''}" data-ir="${i}">${y.icono} ${esc(y.titulo)}${y.aplazado ? ' <small>(aplazado)</small>' : ''}</li>`).join('')}</ol></details>` : ''}
+  </section>`;
+  el.querySelectorAll('[data-w]').forEach(b => b.style.width = b.dataset.w + '%'); // por CSP, sin estilos en línea
+  const cp = $('#gCopia'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(x.guion); aviso('Copiado'); } catch { aviso('No he podido copiar', 1); } };
+  el.querySelectorAll('[data-res]').forEach(b => b.onclick = async () => {
+    try { const r = await api('guia_resultado', { clave: x.clave, resultado: b.dataset.res, nota: $('#gNota').value }); aviso(r.mensaje); GUIA = r; GUIA_I = 0; pintarGuia(); } catch (er) { aviso(er.message, 1); } });
+  el.querySelectorAll('[data-ir]').forEach(li => li.onclick = () => { GUIA_I = +li.dataset.ir; pintarGuia(); el.scrollIntoView({ behavior: 'smooth' }); });
 }
 
 function listaPend(l) {

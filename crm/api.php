@@ -4,6 +4,8 @@ declare(strict_types=1);
 require __DIR__ . '/_lib.php';
 require __DIR__ . '/_valorar.php';
 require __DIR__ . '/_oficiales.php';
+require __DIR__ . '/_guia.php';
+require __DIR__ . '/_alertas.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -83,6 +85,17 @@ try {
             'embudo' => $p->query('SELECT etapa, COUNT(*) n FROM contactos GROUP BY etapa')->fetchAll(PDO::FETCH_KEY_PAIR),
             'pendientes' => pendientes($hoy, 40),
             'recientes' => $p->query('SELECT id,nombre,apellidos,telefono,tipo,origen,etapa,creado FROM contactos ORDER BY creado DESC LIMIT 8')->fetchAll()]);
+
+    case 'guia':
+        crm_importar_web(); r(['ok' => true] + guia_pasos($u));
+
+    case 'alertas_leer': // ejecuta ahora la lectura del buzón de alertas
+        if (!$dir) fallo('Solo Dirección.', 403);
+        $r0 = alertas_procesar(); if (isset($r0['error'])) fallo($r0['error']); r(['ok' => true] + $r0);
+
+    case 'guia_resultado':
+        try { $m = guia_resultado($u, (string)($in['clave'] ?? ''), (string)($in['resultado'] ?? ''), (string)($in['nota'] ?? '')); } catch (InvalidArgumentException $e) { fallo($e->getMessage()); }
+        r(['ok' => true, 'mensaje' => $m] + guia_pasos($u));
 
     case 'contactos':
         [$w, $a] = filtros($in, ['nombre', 'apellidos', 'telefono', 'email', 'zonas', 'notas']);
