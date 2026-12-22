@@ -139,12 +139,36 @@ function mk_resultados(array $c): array {
     $n = ['datos' => $d]; $st = $e['status'] ?? ''; if (in_array($c['estado'], ['pausada', 'activa'], true)) $n['estado'] = $st === 'ACTIVE' ? 'activa' : (in_array($st, ['DELETED', 'ARCHIVED'], true) ? 'borrada' : 'pausada'); // por si alguien lo cambia en Meta
     mk_guarda((int)$c['id'], $n); return mk_fila((int)$c['id']);
 }
-function mk_conexion_publica(array $c): array { return ['conectado' => mk_lista_para_usar($c), 'hay_llave' => !empty($c['token']), 'cuenta' => $c['cuenta_nombre'] ?? '', 'pagina' => $c['pagina_nombre'] ?? '', 'instagram' => $c['instagram_nombre'] ?? '', 'beneficiario' => $c['beneficiario'] ?? mk_empresa(), 'pagador' => $c['pagador'] ?? mk_empresa(), 'tope' => mk_tope()]; }
+// ---------- «Conectar con Facebook»: la persona pone usuario y contraseña en Facebook, nunca aquí ----------
+const MK_PERMISOS = ['ads_management', 'ads_read', 'business_management', 'pages_show_list', 'pages_read_engagement', 'pages_manage_ads', 'instagram_basic'];
+function mk_web_vuelta(): string { return (getenv('CRM_PRUEBAS') === '1' ? 'http://127.0.0.1:8099' : 'https://www.inmobiliariadetoledo.com') . '/crm/meta.php'; }
+function mk_ida(array $cfg, int $uid): string {
+    if (empty($cfg['app_id']) || empty($cfg['app_secreto'])) throw new MkError('Falta dar de alta la aplicación de Meta.');
+    $e = bin2hex(random_bytes(24)); $k = bin2hex(random_bytes(24)); ajuste('mk_ida', json_encode(['e' => hash('sha256', $e), 'k' => hash('sha256', $k), 'u' => $uid, 'h' => time() + 900]));
+    setcookie('mk_ida', $k, ['expires' => time() + 900, 'path' => '/crm/', 'secure' => getenv('CRM_PRUEBAS') !== '1', 'httponly' => true, 'samesite' => 'Lax']);
+    return 'https://www.facebook.com/v27.0/dialog/oauth?' . http_build_query(['client_id' => $cfg['app_id'], 'redirect_uri' => mk_web_vuelta(), 'state' => $e, 'response_type' => 'code'] + (!empty($cfg['app_config']) ? ['config_id' => $cfg['app_config'], 'override_default_response_type' => 'true'] : ['scope' => implode(',', MK_PERMISOS)]));
+}
+function mk_oauth(array $d): array {
+    $h = curl_init((getenv('CRM_PRUEBAS') === '1' && getenv('META_URL') ? getenv('META_URL') : 'https://graph.facebook.com') . '/v27.0/oauth/access_token?' . http_build_query($d)); curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30]);
+    $j = json_decode((string)curl_exec($h), true); if (!is_array($j)) throw new MkError('Meta no contesta. Inténtalo en unos minutos.'); if (isset($j['error'])) throw new MkError('Meta dice: ' . mb_substr((string)($j['error']['message'] ?? ''), 0, 300)); if (empty($j['access_token'])) throw new MkError('Meta no ha dado la llave.'); return $j;
+}
+function mk_vuelta(array $g, string $galleta): array {
+    $i = json_decode((string)ajuste('mk_ida'), true) ?: []; ajuste('mk_ida', '');
+    if (!$i || $i['h'] < time() || !hash_equals($i['e'], hash('sha256', (string)($g['state'] ?? ''))) || !hash_equals($i['k'], hash('sha256', $galleta))) return [false, 'El intento ha caducado o no salió del CRM. Vuelve a pulsar «Conectar con Facebook».'];
+    if (!empty($g['error']) || empty($g['code'])) return [false, 'No has dado permiso en Facebook. Puedes volver a intentarlo cuando quieras.'];
+    $s = crm_bd()->prepare("SELECT rol FROM usuarios WHERE id=? AND activo=1"); $s->execute([$i['u']]); if ($s->fetchColumn() !== 'direccion') return [false, 'Solo Dirección puede conectar Meta.'];
+    try {
+        $c = mk_cfg(); $a = ['client_id' => $c['app_id'], 'client_secret' => $c['app_secreto']]; $t = mk_oauth($a + ['redirect_uri' => mk_web_vuelta(), 'code' => (string)$g['code']]);
+        if (empty($c['app_config'])) $t = mk_oauth($a + ['grant_type' => 'fb_exchange_token', 'fb_exchange_token' => $t['access_token']]); // de una hora a unos 60 días
+        mk_cfg(['token' => $t['access_token'], 'caduca' => empty($t['expires_in']) ? 0 : time() + (int)$t['expires_in']] + $c); crm_anotar((int)$i['u'], 'Meta: entrada con Facebook'); return [true, 'Ahora elige la cuenta publicitaria y la página.'];
+    } catch (MkError $e) { return [false, $e->getMessage()]; }
+}
+function mk_conexion_publica(array $c): array { return ['app' => !empty($c['app_id']) && !empty($c['app_secreto']), 'app_id' => $c['app_id'] ?? '', 'app_config' => $c['app_config'] ?? '', 'vuelta' => mk_web_vuelta(), 'caduca' => empty($c['caduca']) ? '' : date('Y-m-d', $c['caduca']), 'dias' => empty($c['caduca']) ? null : (int)floor(($c['caduca'] - time()) / 86400), 'conectado' => mk_lista_para_usar($c), 'hay_llave' => !empty($c['token']), 'cuenta' => $c['cuenta_nombre'] ?? '', 'pagina' => $c['pagina_nombre'] ?? '', 'instagram' => $c['instagram_nombre'] ?? '', 'beneficiario' => $c['beneficiario'] ?? mk_empresa(), 'pagador' => $c['pagador'] ?? mk_empresa(), 'tope' => mk_tope()]; }
 
 // ---------- órdenes ----------
 function mk_api(string $a, array $in, array $u): array {
     mk_tablas(); $p = crm_bd(); $uid = (int)$u['id']; $cfg = mk_cfg(); $dir = $u['rol'] === 'direccion'; $id = (int)($in['id'] ?? 0);
-    if (in_array($a, ['mk_llave', 'mk_conectar', 'mk_desconectar', 'mk_guardar_tope'], true) && !$dir) throw new MkError('La conexión con Meta solo la cambia Dirección.');
+    if (in_array($a, ['mk_app', 'mk_ida', 'mk_llave', 'mk_conectar', 'mk_desconectar', 'mk_guardar_tope'], true) && !$dir) throw new MkError('La conexión con Meta solo la cambia Dirección.');
     switch ($a) {
         case 'mk_inicio':
             $l = array_map(fn($x) => mk_sale(mk_fila((int)$x)), $p->query('SELECT id FROM campanas ORDER BY id DESC LIMIT 200')->fetchAll(PDO::FETCH_COLUMN));
@@ -178,19 +202,23 @@ function mk_api(string $a, array $in, array $u): array {
             mk_guarda($id, ['euros' => $eu, 'fin' => $fin]); crm_anotar($uid, 'campaña cambiada', $c['nombre'] . " · $eu € · hasta $fin"); return ['campana' => mk_sale(mk_fila($id))];
         case 'mk_resultados': $c = mk_resultados(mk_fila($id)); return ['campana' => mk_sale($c)];
 
+        case 'mk_app': // la aplicación de Meta, una sola vez
+            $ai = trim((string)($in['app_id'] ?? '')); $as = trim((string)($in['app_secreto'] ?? '')) ?: (string)($cfg['app_secreto'] ?? ''); $ac = trim((string)($in['app_config'] ?? '')); if (!preg_match('/^\d{8,20}$/', $ai)) throw new MkError('El identificador de la aplicación son solo números.'); if (!preg_match('/^[a-f0-9]{32}$/', $as)) throw new MkError('La clave secreta tiene 32 letras y números.'); if ($ac !== '' && !preg_match('/^\d{8,20}$/', $ac)) throw new MkError('El identificador de configuración son solo números.');
+            mk_cfg(['app_id' => $ai, 'app_secreto' => $as, 'app_config' => $ac] + $cfg); crm_anotar($uid, 'aplicación de Meta guardada'); return [];
+        case 'mk_ida': return ['ir' => mk_ida($cfg, $uid)];
         case 'mk_llave': // comprueba la llave y dice qué cuentas y páginas ve
             $t = trim((string)($in['llave'] ?? '')) ?: (string)($cfg['token'] ?? ''); if (!preg_match('/^[\w.|-]{30,600}$/', $t)) throw new MkError('Eso no parece una llave de Meta. Cópiala entera, sin espacios.');
             $per = []; foreach (mk_meta('GET', 'me/permissions', [], $t)['data'] ?? [] as $x) if (($x['status'] ?? '') === 'granted') $per[] = $x['permission'];
-            $fal = array_values(array_diff(['ads_management', 'ads_read', 'pages_show_list', 'pages_read_engagement'], $per)); if ($fal) throw new MkError('A la llave le faltan estos permisos: ' . implode(', ', $fal) . '.');
+            $fal = array_values(array_diff(['ads_management', 'ads_read', 'pages_show_list', 'pages_read_engagement'], $per)); if ($per && $fal) throw new MkError('A la llave le faltan estos permisos: ' . implode(', ', $fal) . '.');
             $cu = array_map(fn($x) => ['id' => $x['account_id'], 'nombre' => $x['name'] ?? $x['account_id'], 'ok' => (int)($x['account_status'] ?? 0) === 1 && ($x['currency'] ?? '') === 'EUR', 'moneda' => $x['currency'] ?? ''], mk_meta('GET', 'me/adaccounts', ['fields' => 'account_id,name,account_status,currency', 'limit' => 100], $t)['data'] ?? []);
             $pa = array_map(fn($x) => ['id' => $x['id'], 'nombre' => $x['name'] ?? $x['id'], 'ig' => $x['instagram_business_account']['id'] ?? '', 'ig_nombre' => $x['instagram_business_account']['username'] ?? ''], mk_meta('GET', 'me/accounts', ['fields' => 'id,name,instagram_business_account{id,username}', 'limit' => 100], $t)['data'] ?? []);
             if (!$cu) throw new MkError('La llave funciona, pero no ve ninguna cuenta publicitaria. Asígnala al usuario del sistema en Meta.'); if (!$pa) throw new MkError('La llave funciona, pero no ve ninguna página de Facebook. Asígnala al usuario del sistema en Meta.');
-            mk_cfg(['token' => $t, 'vistas' => ['cuentas' => $cu, 'paginas' => $pa]] + $cfg); crm_anotar($uid, 'llave de Meta comprobada'); return ['cuentas' => $cu, 'paginas' => $pa, 'elegida' => ['cuenta' => $cfg['cuenta'] ?? '', 'pagina' => $cfg['pagina'] ?? '']];
+            mk_cfg((trim((string)($in['llave'] ?? '')) !== '' ? ['caduca' => 0] : []) + ['token' => $t, 'vistas' => ['cuentas' => $cu, 'paginas' => $pa]] + $cfg); crm_anotar($uid, 'llave de Meta comprobada'); return ['cuentas' => $cu, 'paginas' => $pa, 'elegida' => ['cuenta' => $cfg['cuenta'] ?? '', 'pagina' => $cfg['pagina'] ?? '']];
         case 'mk_conectar':
             $v = $cfg['vistas'] ?? []; $c = array_values(array_filter($v['cuentas'] ?? [], fn($x) => $x['id'] === (string)($in['cuenta'] ?? '')))[0] ?? null; $g = array_values(array_filter($v['paginas'] ?? [], fn($x) => $x['id'] === (string)($in['pagina'] ?? '')))[0] ?? null; if (!$c || !$g) throw new MkError('Elige la cuenta publicitaria y la página.');
             if (!$c['ok']) throw new MkError($c['moneda'] !== 'EUR' ? 'Esa cuenta publicitaria no está en euros.' : 'Esa cuenta publicitaria no está activa en Meta. Revisa la forma de pago.'); $b = crm_txt($in['beneficiario'] ?? '', 120); $pg = crm_txt($in['pagador'] ?? '', 120); if ($b === '' || $pg === '') throw new MkError('La ley europea obliga a decir quién anuncia y quién paga.');
             mk_cfg(['cuenta' => $c['id'], 'cuenta_nombre' => $c['nombre'], 'pagina' => $g['id'], 'pagina_nombre' => $g['nombre'], 'instagram' => $g['ig'], 'instagram_nombre' => $g['ig_nombre'], 'beneficiario' => $b, 'pagador' => $pg] + $cfg); crm_anotar($uid, 'Meta conectado', $c['nombre'] . ' · ' . $g['nombre']); return ['conexion' => mk_conexion_publica(mk_cfg())];
-        case 'mk_desconectar': @unlink(crm_privado() . '/meta.json'); crm_anotar($uid, 'Meta desconectado'); return [];
+        case 'mk_desconectar': mk_cfg(array_intersect_key($cfg, ['app_id' => 1, 'app_secreto' => 1, 'app_config' => 1])); crm_anotar($uid, 'Meta desconectado'); return [];
         case 'mk_guardar_tope': $t = (int)($in['tope'] ?? 0); if ($t < 10 || $t > 20000) throw new MkError('Pon un tope entre 10 y 20.000 €.'); ajuste('mk_tope', (string)$t); crm_anotar($uid, 'tope por campaña', "$t €"); return ['tope' => $t];
     }
     throw new MkError('Orden no válida');

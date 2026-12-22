@@ -57,7 +57,7 @@ Web estática generada con Python (`gen.py`) + API en PHP (`api/`). Inmobiliaria
 
 ## Marketing (22/12/2026, pedido por Pablo)
 - `crm/_marketing.php` + `crm/marketing.js`: pestaña Marketing. Diseños en `crm/_campanas.json` y ficheros en `common/meta/` (f = publicación, h = historia, r = reel). Centros de zona en `crm/_zonas_meta.json`.
-- Conector propio con la API de Meta (v27.0). La llave la pega Dirección en el CRM y vive en `privado/meta.json`; nunca al repositorio ni al navegador.
+- Conector propio con la API de Meta (v27.0). Se entra con «Conectar con Facebook» (`crm/meta.php`, un código de un solo uso con `state` y cookie propia); la llave y la clave de la aplicación viven en `privado/meta.json`; nunca al repositorio ni al navegador.
 - **La campaña se crea siempre en pausa**; solo gasta al pulsar «Activar» (permiso `marketing_gasto`, confirmando el total). Tope por campaña en `ajustes.mk_tope`.
 - Categoría especial «Vivienda»: radio mínimo 15 km, 18-65+, sin sexo, sin código postal ni zonas excluidas; `advantage_audience` explícito; `dsa_beneficiary` y `dsa_payor` obligatorios en la UE. No quitar.
 - Contactos por campaña: `utm_campaign=<diseño>-c<id>`.
