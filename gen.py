@@ -716,7 +716,7 @@ def p_legales():
     pagina("/aviso-legal/", "Aviso legal | Inmobiliaria de Toledo", "Aviso legal.",
            f'<section class="cab-zona legal"><h1>Aviso legal</h1>{pend}<p>Titular: {e(C.RAZON_SOCIAL)}. {e(C.DIRECCION)}, {e(C.CP)} {e(C.CIUDAD)}.</p></section>', indexar=False)
     pagina("/cookies/", "Cookies | Inmobiliaria de Toledo", "Política de cookies.",
-           f'<section class="cab-zona legal"><h1>Política de cookies</h1><p>Esta web no usa cookies de publicidad ni de análisis. Solo usa almacenamiento técnico imprescindible para que funcionen los formularios.</p></section>', indexar=False)
+           f'<section class="cab-zona legal"><h1>Política de cookies</h1><p>Esta web no usa cookies de publicidad ni de análisis. Contamos las visitas con los registros de nuestro servidor, sin cookies y sin identificar a nadie: la huella técnica que evita contar dos veces cambia cada día y se borra, y solo guardamos totales. Solo usa almacenamiento técnico imprescindible para que funcionen los formularios.</p></section>', indexar=False)
 
 
 def p_guias():
