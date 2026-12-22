@@ -62,3 +62,8 @@ Web estática generada con Python (`gen.py`) + API en PHP (`api/`). Inmobiliaria
 - Categoría especial «Vivienda»: radio mínimo 15 km, 18-65+, sin sexo, sin código postal ni zonas excluidas; `advantage_audience` explícito; `dsa_beneficiary` y `dsa_payor` obligatorios en la UE. No quitar.
 - Contactos por campaña: `utm_campaign=<diseño>-c<id>`.
 - La web no lleva píxel de Meta (no hay cookies de publicidad): se optimiza a clics.
+
+## Documentación del inmueble (22/12/2026, pedido por Pablo)
+- `crm/documentos.js`: pestaña `#i/<id>/doc`. Prescritos: nota simple, escritura, IBI, certificado de la comunidad y certificado energético (`DOC_PRESCRITOS`), más contrato y otros.
+- Las fotos se convierten en PDF en el navegador **antes** de subirlas (`fotosAPdf`). El servidor solo guarda PDF. Suben a trozos de 3 MB (`subir_trozo`), hasta 60 MB, a `privado/documentos/<id>/`.
+- El dossier comercial está en `crm/_dossier.pdf` y se abre en `/dossier/?pdf=1` cuando Dirección aprueba el dossier en Equipo.

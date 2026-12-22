@@ -3,7 +3,8 @@
 declare(strict_types=1);
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
-const DOC_TIPOS = ['exclusiva' => 'Contrato de exclusiva', 'encargo' => 'Hoja de encargo (sin exclusiva)', 'certificado' => 'Certificado energético', 'nota_simple' => 'Nota simple', 'ibi' => 'Recibo del IBI', 'otro' => 'Otro documento'];
+const DOC_TIPOS = ['nota_simple' => 'Nota simple', 'escritura' => 'Escritura', 'ibi' => 'IBI', 'comunidad' => 'Certificado de la comunidad', 'certificado' => 'Certificado energético', 'exclusiva' => 'Contrato de exclusiva', 'encargo' => 'Hoja de encargo (sin exclusiva)', 'otro' => 'Otro documento'];
+const DOC_PRESCRITOS = ['nota_simple', 'escritura', 'ibi', 'comunidad', 'certificado']; // lo que tiene que tener cada inmueble (22/12/2026)
 const CERT = ['' => 'Falta', 'tramite' => 'En trámite', 'exento' => 'Exento', 'A' => 'A', 'B' => 'B', 'C' => 'C', 'D' => 'D', 'E' => 'E', 'F' => 'F', 'G' => 'G'];
 
 function pub_tablas(PDO $p): void {
@@ -35,7 +36,7 @@ function pub_datos(array $i): array {
     $p = crm_bd(); $s = $p->prepare('SELECT portal, desde, enlace FROM publicaciones WHERE inmueble_id=?'); $s->execute([$i['id']]); $pub = []; foreach ($s->fetchAll() as $x) $pub[$x['portal']] = $x;
     $d = $p->prepare('SELECT id,tipo,nombre,creado FROM documentos WHERE inmueble_id=? ORDER BY id DESC'); $d->execute([$i['id']]);
     return ['portales' => array_map(fn($x) => $x + ['publicado' => $pub[$x['clave']] ?? null], $p->query('SELECT * FROM portales WHERE activo=1 ORDER BY orden, nombre')->fetchAll()),
-        'falta' => pub_falta($i), 'documentos' => $d->fetchAll(), 'doc_tipos' => DOC_TIPOS, 'certificados' => CERT, 'fotos' => count(pub_fotos((int)$i['id']))];
+        'falta' => pub_falta($i), 'documentos' => $d->fetchAll(), 'doc_tipos' => DOC_TIPOS, 'prescritos' => DOC_PRESCRITOS, 'certificados' => CERT, 'fotos' => count(pub_fotos((int)$i['id']))];
 }
 function pub_en_web(string $ref): ?array {
     $s = crm_bd()->prepare("SELECT i.*, x.desde publicado_desde FROM inmuebles i JOIN publicaciones x ON x.inmueble_id=i.id AND x.portal='web' WHERE i.ref=? AND i.estado IN ('en_venta','en_alquiler','reservado')"); $s->execute([$ref]); return $s->fetch() ?: null;

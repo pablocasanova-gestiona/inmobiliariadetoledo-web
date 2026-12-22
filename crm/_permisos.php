@@ -35,7 +35,7 @@ const CRM_ACCIONES = [
     'revisar' => 'emitir', 'emitir_valoracion' => 'emitir', 'borrar_valoracion' => 'inmuebles_borrar',
     'pegar_serie' => 'mercado', 'guardar_notariado' => 'mercado', 'borrar_serie' => 'mercado', 'registro' => 'registro', 'alertas_leer' => 'ajustes',
     'guardar_usuario' => 'usuarios', 'publicar' => 'publicar', 'enlace_portal' => 'publicar', 'guardar_portal' => 'portales', 'autocompletar' => 'inmuebles_editar',
-    'subir_foto_inm' => 'inmuebles_editar', 'borrar_foto_inm' => 'inmuebles_editar', 'portada_foto_inm' => 'inmuebles_editar', 'subir_documento' => 'inmuebles_editar', 'borrar_documento' => 'inmuebles_borrar',
+    'subir_foto_inm' => 'inmuebles_editar', 'borrar_foto_inm' => 'inmuebles_editar', 'portada_foto_inm' => 'inmuebles_editar', 'subir_documento' => 'inmuebles_editar', 'subir_trozo' => 'inmuebles_editar', 'letra_certificado' => 'inmuebles_editar', 'borrar_documento' => 'inmuebles_borrar',
     'mk_inicio' => 'marketing', 'mk_guardar' => 'marketing', 'mk_borrar' => 'marketing', 'mk_resultados' => 'marketing', 'mk_enviar' => 'marketing_gasto', 'mk_activar' => 'marketing_gasto', 'mk_pausar' => 'marketing_gasto', 'mk_cambiar' => 'marketing_gasto',
     'mk_llave' => 'marketing_gasto', 'mk_conectar' => 'marketing_gasto', 'mk_desconectar' => 'marketing_gasto', 'mk_guardar_tope' => 'marketing_gasto',
     'guardar_agenda' => 'ajustes', 'aprobar_dossier' => 'ajustes', 'embudo' => 'resumen',

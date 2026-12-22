@@ -6,7 +6,7 @@ header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-$v = (string)@filemtime(__DIR__ . '/app.js') . @filemtime(__DIR__ . '/app.css') . @filemtime(__DIR__ . '/marketing.js');
+$v = (string)@filemtime(__DIR__ . '/app.js') . @filemtime(__DIR__ . '/app.css') . @filemtime(__DIR__ . '/marketing.js') . @filemtime(__DIR__ . '/documentos.js');
 ?><!doctype html>
 <html lang="es">
 <head>
@@ -36,6 +36,7 @@ $v = (string)@filemtime(__DIR__ . '/app.js') . @filemtime(__DIR__ . '/app.css') 
 </nav>
 <div id="aviso" class="aviso" role="status" hidden></div>
 <script src="/crm/marketing.js?v=<?= htmlspecialchars($v) ?>"></script>
+<script src="/crm/documentos.js?v=<?= htmlspecialchars($v) ?>"></script>
 <script src="/crm/app.js?v=<?= htmlspecialchars($v) ?>"></script>
 </body>
 </html>
