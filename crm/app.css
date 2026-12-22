@@ -84,3 +84,8 @@ label.fila{cursor:pointer}label.fila input{width:auto;margin:0}
 .fotos figcaption{display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:12px}
 .compartir{border:2px solid #1d7a3a}
 #catLista .btn{margin:3px 4px 0 0}
+.revision{border:2px solid #a76400}.revision.ok{border-color:#1d7a3a}.revision h2{margin-top:0}
+table.crit input{width:100%}table.crit input.pct{width:70px}
+.just .prueba{border-left:4px solid #1E130D;padding:6px 10px;margin:6px 0;background:#faf7f5}.just .dato{color:#1d7a3a;font-weight:700}
+.avisos{background:#fff7ec;border-left:4px solid #a76400;padding:8px 12px;margin-top:8px}.ok-txt{color:#1d7a3a;font-weight:700}
+button[disabled]{opacity:.45;cursor:not-allowed}

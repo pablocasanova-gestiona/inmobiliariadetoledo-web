@@ -11,12 +11,12 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 
 function no(int $c, string $m): never { http_response_code($c); header('Content-Type: text/html; charset=utf-8'); echo '<!doctype html><meta charset="utf-8"><title>Informe</title><p style="font:16px Arial;padding:30px">' . htmlspecialchars($m) . ' <a href="/">Ir a la web</a></p>'; exit; }
 if (!crm_es_https()) no(403, 'Este informe solo se puede ver con conexión segura.');
-$p = crm_bd(); val_tablas($p); val_tablas_extra($p); val_tabla_notariado($p);
+$p = crm_bd(); val_tablas($p); val_tablas_extra($p); val_tabla_notariado($p); val_tablas_revision($p);
 $borrador = false; $tok = '';
 if (!empty($_GET['t'])) {
     $tok = preg_replace('/[^a-f0-9]/', '', (string)$_GET['t']);
     if (strlen($tok) !== 32 || crm_frenar('inf:' . crm_ip(), 60, 600)) no(404, 'Informe no encontrado.');
-    $s = $p->prepare('SELECT id, instantanea FROM valoraciones WHERE token=? AND estado=\'emitida\''); $s->execute([$tok]); $row = $s->fetch();
+    $s = $p->prepare('SELECT id, instantanea FROM valoraciones WHERE token=? AND emitida IS NOT NULL'); $s->execute([$tok]); $row = $s->fetch();
     if (!$row) { crm_intento('inf:' . crm_ip()); no(404, 'Informe no encontrado o retirado.'); }
     $d = json_decode((string)$row['instantanea'], true); $vid = (int)$row['id'];
 } else {
@@ -471,10 +471,26 @@ $ha .= '<h3>Cada testigo, ya ajustado a su vivienda</h3>' . $svgT . '<p class="n
 if ($nube) $ha .= '<h3>Tamaño y precio: dónde se sitúa su vivienda</h3>' . $nube . '<p class="nota">Cada punto negro es un testigo (el número es el de la tabla). El punto rojo es su vivienda.</p>';
 $pag('analisis', 'Su vivienda frente a las comparables', $ha);
 
+// Criterios profesionales del agente (si los hay)
+$AJ = $c['ajuste'] ?? ['total' => 0, 'criterios' => []]; $BASE = $c['base'] ?? null;
+if (!empty($AJ['criterios'])) {
+    $hj = $secc('La opinión profesional de su agente', 'Lo que los datos no ven y el agente sí');
+    $hj .= '<div class="kpis tres"><div><b>' . $h($eur($BASE['valor'] ?? $c['valor'])) . '</b><span>Valor por comparación con los testigos</span></div>'
+        . '<div class="' . ($AJ['total'] >= 0 ? 't-sube' : 't-baja') . '"><b>' . $h($pct($AJ['total'])) . '</b><span>Ajuste por criterios profesionales</span></div>'
+        . '<div><b>' . $h($eur($c['valor'])) . '</b><span>Valor de mercado final</span></div></div>';
+    $hj .= '<table class="criterios"><tr><th>Criterio</th><th class="n">Ajuste</th><th>Por qué</th></tr>';
+    foreach ($AJ['criterios'] as $cr) $hj .= '<tr><td><b>' . $h($cr['nombre']) . '</b></td><td class="n"><b class="' . ($cr['pct'] >= 0 ? 'sube' : 'baja') . '">' . $h($pct($cr['pct'])) . '</b></td><td>' . ($cr['nota'] ? '<b>' . $h($cr['nota']) . '.</b> ' : '') . $h($cr['fundamento']) . (!empty($cr['prueba']) ? '<br><span class="prueba-dato">📊 ' . $h($cr['prueba']['texto']) . '</span>' : '') . '</td></tr>';
+    $hj .= '</table>';
+    if (trim((string)($AJ['justificacion'] ?? '')) !== '') $hj .= '<div class="caja-dato ancha"><small>Justificación</small><span>' . nl2br($h($AJ['justificacion'])) . '</span></div>';
+    $hj .= '<p class="nota">Ajustes limitados a un máximo de ±15 % en total y solo por criterios que el método de comparación no recoge ya. Revisado por ' . $h($AJ['por'] ?? ($ag['nombre'] ?? '')) . '.</p>';
+    $pag('criterios', 'La opinión profesional de su agente', $hj);
+}
+
 // VALORACIÓN
 $hv = $secc('Su valoración', 'El resultado de todo lo anterior');
 $hv .= '<div class="valor-final"><small>Valor de mercado estimado</small><b>' . $h($eur($c['valor'])) . '</b><span>Horquilla de mercado: ' . $h($eur($c['min'] ?? null)) . ' – ' . $h($eur($c['max'] ?? null)) . '</span>'
     . '<em class="' . ($completo ? '' : 'prov') . '">' . ($completo ? '✔ Informe completo · ' . (int)$c['n'] . ' testigos' : 'Informe provisional · ' . (int)$c['n'] . ' testigos (mínimo ' . (int)$c['minimo'] . ')') . '</em></div>';
+if (!empty($AJ['total']) && $BASE) $hv .= '<div class="cadena"><span>Comparación con testigos<b>' . $h($eur($BASE['valor'])) . '</b></span><i>' . $h($pct($AJ['total'])) . '</i><span>Criterio profesional del agente<b>' . $h($eur($c['valor'])) . '</b></span></div>';
 $hv .= '<div class="kpis tres"><div><b>' . $h($c['eur_m2'] ? $num($c['eur_m2']) . ' €/m²' : '—') . '</b><span>Precio por m² de su vivienda</span></div><div><b>' . $h($s['m2'] ? $num($s['m2']) . ' m²' : '—') . '</b><span>Superficie construida</span></div><div><b>' . $h($fiab) . '</b><span>Fiabilidad</span></div></div>';
 $hv .= '<h3>Dónde está su precio</h3>' . $termo;
 if ($salida) $hv .= '<div class="salida"><div>Precio de salida recomendado<b>' . $h($eur($salida)) . '</b></div><p>Deja un pequeño margen para negociar sin salirse del mercado. Si la vivienda sale por encima de la horquilla, suele tardar más en venderse y acaba bajando de precio: pierde atractivo en los portales y los compradores la ven «quemada».</p></div>';
@@ -528,7 +544,7 @@ header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 header("Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 $cabPag = '<header class="pc"><img src="/assets/img/logo.png" alt="' . $h($E['MARCA']) . '" class="pc-logo"><div class="pc-r"><b>Informe de valoración de mercado</b><span>' . $h($titulo) . ' · Ref. ' . $h($ref) . '</span></div></header>';
-$pie = fn(int $n) => '<footer class="pp"><img src="/crm/img/marca-it-blanca.png" alt="" class="pp-it"><span>' . $h(($E['RAZON_SOCIAL'] ?? $E['MARCA']) . ' · ' . ($E['DIRECCION'] ?? '') . ' · ' . ($E['CP'] ?? '') . ' ' . ($E['CIUDAD'] ?? '') . ' · ' . $webTxt) . '</span><b>' . $n . ' / ' . $total . '</b></footer>';
+$pie = fn(int $n) => '<footer class="pp"><img src="/crm/img/marca-it.png" alt="" class="pp-it"><span>' . $h(($E['RAZON_SOCIAL'] ?? $E['MARCA']) . ' · ' . ($E['DIRECCION'] ?? '') . ' · ' . ($E['CP'] ?? '') . ' ' . ($E['CIUDAD'] ?? '') . ' · ' . $webTxt) . '</span><b>' . $n . ' / ' . $total . '</b></footer>';
 ?><!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
 <title>Su informe de valoración · <?= $h($titulo) ?> · <?= $h($E['MARCA']) ?></title>
@@ -546,7 +562,7 @@ $pie = fn(int $n) => '<footer class="pp"><img src="/crm/img/marca-it-blanca.png"
 <section class="pag portada" id="p-portada">
   <div class="po-top"><img src="/assets/img/logo.png" alt="<?= $h($E['MARCA']) ?>" class="po-logo"><div class="po-tipo">Informe de valoración<br><b>de mercado</b></div></div>
   <div class="po-img<?= $portada ? '' : ' vacia' ?>"<?= $portada ? ' style="background-image:url(\'' . $h($portada) . '\')"' : '' ?>><span class="esq e1"></span><span class="esq e2"></span><?php if (!$portada): ?><img src="/crm/img/marca-it.png" alt="" class="po-it"><?php endif; ?></div>
-  <div class="po-pie"><img src="/crm/img/marca-it-blanca.png" alt="" class="po-marca"><div class="po-txt"><h1><?= $h($titulo) ?></h1><p><?= $h($s['direccion']) ?></p>
+  <div class="po-pie"><img src="/crm/img/marca-it.png" alt="" class="po-marca"><div class="po-txt"><h1><?= $h($titulo) ?></h1><p><?= $h($s['direccion']) ?></p>
   <dl><?php if ($cliNom): ?><div><dt>Preparado para</dt><dd><?= $h($cliNom) ?></dd></div><?php endif; ?><div><dt>Fecha</dt><dd><?= $h($fecha($d['emitida'])) ?></dd></div><div><dt>Referencia</dt><dd><?= $h($ref) ?></dd></div><div><dt>Páginas</dt><dd><?= $total ?></dd></div></dl></div></div>
 </section>
 <?php foreach ($P as $i => $x): $html = $x['html'] === '__CARTA__' ? $carta : $x['html']; $html = preg_replace_callback('/__P_(\w+)__/', fn($m) => (string)($numPag[$m[1]] ?? ''), $html); ?>
