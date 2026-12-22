@@ -20,11 +20,15 @@ $v = (string)@filemtime(__DIR__ . '/app.js') . @filemtime(__DIR__ . '/app.css');
 <header class="cab"><img src="/assets/img/logo.png" alt="Inmobiliaria de Toledo" class="cab-logo"><span class="cab-t">CRM</span><span id="yo" class="cab-yo"></span></header>
 <main id="app" aria-live="polite"><p class="cargando">Cargando…</p></main>
 <nav id="menu" class="menu" hidden>
-  <a href="#panel" data-v="panel">Panel</a>
+  <a href="#panel" data-v="panel">Tu día</a>
+  <a href="#captacion" data-v="captacion">Captación</a>
+  <a href="#compradores" data-v="compradores">Compradores</a>
+  <a href="#agenda" data-v="agenda">Agenda</a>
   <a href="#contactos" data-v="contactos">Contactos</a>
   <a href="#inmuebles" data-v="inmuebles">Inmuebles</a>
   <a href="#tareas" data-v="tareas">Tareas</a>
   <a href="#mercado" data-v="mercado">Mercado</a>
+  <a href="#facturacion" data-v="facturacion" data-p="facturacion">Facturación</a>
   <a href="#equipo" data-v="equipo">Equipo</a>
 </nav>
 <div id="aviso" class="aviso" role="status" hidden></div>

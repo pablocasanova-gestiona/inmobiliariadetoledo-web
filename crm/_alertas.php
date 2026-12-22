@@ -143,7 +143,7 @@ function alertas_procesar(?array $mensajes = null): array {
 
 // Ejecución por consola (tarea programada cada hora en el servidor): php crm/_alertas.php
 if (PHP_SAPI === 'cli' && realpath($argv[0] ?? '') === __FILE__) {
-    require_once __DIR__ . '/_lib.php'; require_once __DIR__ . '/_valorar.php';
+    require_once __DIR__ . '/_lib.php'; require_once __DIR__ . '/_valorar.php'; require_once __DIR__ . '/_guia.php'; require_once __DIR__ . '/_proceso.php';
     $p = crm_bd(); val_tablas($p); val_tablas_extra($p); val_tablas_revision($p);
     echo json_encode(alertas_procesar(), JSON_UNESCAPED_UNICODE), "\n";
 }

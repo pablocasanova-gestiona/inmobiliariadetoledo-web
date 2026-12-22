@@ -182,7 +182,7 @@ function val_guardar_testigo(array $d, int $uid): int {
 // Precio medio publicado de la zona (informe citado en la web), para dar contexto en el informe.
 function val_zona(array $inm): ?array {
     $f = dirname(__DIR__) . '/api/precios.json'; if (!is_file($f)) return null;
-    $d = json_decode((string)file_get_contents($f), true); if (!$d) return null;
+    static $memo = null; $d = $memo ??= json_decode((string)file_get_contents($f), true); if (!$d) return null;
     $zo = crm_norm((string)($inm['zona'] ?? '')); $z = $zo . ' ' . crm_norm((string)($inm['direccion'] ?? ''));
     $mejor = null; $pt = -1;
     foreach ($d['zonas'] as $k => $x) {
@@ -191,8 +191,17 @@ function val_zona(array $inm): ?array {
         $punt = ($zo !== '' && (str_contains($n, $zo) || str_contains($zo, $n))) ? 2 : (str_contains($z, $n) ? 1 : -1);
         if ($punt > $pt || ($punt === $pt && $punt >= 0 && $k !== 'toledo' && ($mejor['clave'] ?? '') === 'toledo')) { if ($punt >= 0) { $mejor = $x + ['clave' => $k]; $pt = $punt; } }
     }
+    if (!empty($inm['solo_clave'])) return $mejor;
     if ($mejor && !$mejor['venta'] && str_starts_with($mejor['clave'], 'toledo/')) $mejor = ['nombre' => $mejor['nombre'] . ' (sin dato propio; se usa Toledo ciudad)', 'venta' => $d['zonas']['toledo']['venta'], 'alquiler' => $d['zonas']['toledo']['alquiler'], 'clave' => 'toledo'];
     return $mejor ? $mejor + ['fuente' => $d['fuente']] : null;
+}
+
+// ¿Este testigo es de la misma zona? Compara barrios y pueblos de la lista, no el texto tal cual («Buenavista» = «Buenavista - Valparaíso - La Legua»).
+function val_clave(string $zona, string $dir = ''): string { static $m = []; return $m["$zona|$dir"] ??= (string)(val_zona(['zona' => $zona, 'direccion' => $dir, 'solo_clave' => 1])['clave'] ?? ''); }
+function val_misma_zona(array $i, array $t): bool {
+    $a = val_clave((string)$i['zona'], (string)($i['direccion'] ?? '')); $b = val_clave((string)$t['zona'], (string)$t['direccion']);
+    if ($a === '' || $b === '') { $z = crm_norm((string)$i['zona']); return $z !== '' && str_contains(crm_norm($t['zona'] . ' ' . $t['direccion']), $z); }
+    return $a === $b || ($a === 'toledo' && str_starts_with($b, 'toledo/'));
 }
 
 // Pasa la cartera del CRM (inmuebles con precio) al banco de testigos: en venta = oferta; vendido = cierre propio.
@@ -217,7 +226,7 @@ function val_sugerir(int $vid, int $uid): int {
     $p = crm_bd(); $n = 0;
     foreach ($p->query('SELECT * FROM testigos ORDER BY fecha DESC')->fetchAll() as $t) {
         if ($n >= 20) break;
-        if ((int)$t['inmueble_id'] === (int)$d['inmueble']['id'] || !in_array($t['tipo'], $grupo, true) || !str_contains(crm_norm($t['zona'] . ' ' . $t['direccion']), $z)) continue;
+        if ((int)$t['inmueble_id'] === (int)$d['inmueble']['id'] || !in_array($t['tipo'], $grupo, true) || !val_misma_zona($d['inmueble'], $t)) continue;
         $p->prepare('INSERT OR IGNORE INTO valoracion_testigos (valoracion_id,testigo_id) VALUES (?,?)')->execute([$vid, $t['id']]); $n++;
     }
     return $n;
@@ -465,4 +474,31 @@ function val_justificar(array $d, array $criterios): array {
     $res['justificacion'] = $out ? 'Tras revisar la vivienda, el agente aplica un ajuste del ' . ($total > 0 ? '+' : '') . str_replace('.', ',', (string)$total) . ' % sobre el valor por comparación (' . number_format((float)$base, 0, ',', '.') . ' €) por los siguientes criterios, que el método de comparación no recoge: ' . implode(' ', array_column($out, 'texto'))
         . ($pos !== null ? ' Con este ajuste, su precio por m² queda por encima del ' . $pos . ' % de las viviendas comparables ya ajustadas.' : '') : '';
     return $res;
+}
+
+// ======================= Valoración online (web, campañas y actualización a los 20 días) =======================
+// Busca 10 viviendas comparables o las más cercanas a esa cifra. Con 5 o más testigos válidos manda la comparación;
+// con menos, el precio medio publicado de la zona con ajustes. Siempre se dice cuántos testigos hay: nunca se inventan.
+const VAL_MIN_ONLINE = 5;
+function val_online(array $i): ?array {
+    if (empty($i['m2'])) return null; $i['conservacion'] = ($i['conservacion'] ?? '') ?: 'bueno';
+    $z = val_zona($i); $p = crm_bd(); val_tablas($p); $zn = crm_norm((string)($i['zona'] ?? '')); $ts = [];
+    $g = in_array($i['tipo'], ['chalet', 'adosado'], true) ? ['chalet', 'adosado'] : (in_array($i['tipo'], ['piso', 'atico', 'duplex', 'estudio'], true) ? ['piso', 'atico', 'duplex', 'estudio'] : [$i['tipo']]);
+    if ($zn !== '') foreach ($p->query('SELECT * FROM testigos ORDER BY fecha DESC LIMIT 4000')->fetchAll() as $t)
+        if (in_array($t['tipo'], $g, true) && (empty($i['id']) || (int)$t['inmueble_id'] !== (int)$i['id']) && val_misma_zona($i, $t)) $ts[] = $t;
+    $pl = fn($t) => abs(log(max(1, $t['m2']) / max(1, $i['m2']))) + (($t['hab'] ?? null) !== null && ($i['hab'] ?? null) !== null ? 0.1 * abs($t['hab'] - $i['hab']) : 0) + ($t['conservacion'] === $i['conservacion'] ? 0 : 0.15);
+    usort($ts, fn($a, $b) => $pl($a) <=> $pl($b)); $ts = array_slice($ts, 0, 14); // las más parecidas primero
+    $c = $ts ? val_calcular($i, $ts, 0.06) : ['n' => 0, 'valor' => null];
+    $lista = array_values(array_map(fn($t) => ['zona' => $t['zona'], 'm2' => (int)$t['m2'], 'hab' => $t['hab'], 'precio' => (int)$t['precio'], 'eur_m2' => (int)$t['eur_m2'], 'fecha' => $t['fecha']], array_filter($c['filas'] ?? [], fn($t) => !$t['atipico'])));
+    if ($c['n'] >= VAL_MIN_ONLINE && $c['valor']) return ['valor' => $c['valor'], 'min' => $c['min'], 'max' => $c['max'], 'eur_m2' => $c['eur_m2'], 'n' => $c['n'], 'metodo' => 'testigos', 'testigos' => $lista, 'zona' => $z['nombre'] ?? $i['zona'], 'base' => $z['venta'] ?? null, 'fuente' => $z['fuente'] ?? ''];
+    if (!$z || empty($z['venta'])) return null;
+    $k = VAL_CONSERVACION[$i['conservacion']] ?? 1.0; $casa = in_array($i['tipo'], ['chalet', 'adosado'], true); $k *= ['atico' => 1.05, 'chalet' => 0.95, 'adosado' => 0.95][$i['tipo']] ?? 1.0;
+    if (!$casa) {
+        $pt = is_numeric($i['planta'] ?? null) ? (int)$i['planta'] : (preg_match('/^bj|bajo/i', (string)($i['planta'] ?? '')) ? 0 : null); $asc = !empty($i['ascensor']);
+        if ($pt === 0) $k *= 0.95; elseif ($pt !== null && $pt >= 2 && !$asc) $k *= 0.92; elseif ($pt !== null && $pt >= 3 && $asc) $k *= 1.03;
+        if (empty($i['exterior'])) $k *= 0.95; if (!empty($i['garaje'])) $k *= 1.03;
+    }
+    if (!empty($i['terraza'])) $k *= 1.03; if (!empty($i['piscina'])) $k *= 1.03; $k = max(0.7, min(1.3, $k));
+    $r = fn(float $x) => (int)(round($x / 1000) * 1000); $m = $r($i['m2'] * $z['venta'] * $k);
+    return ['valor' => $m, 'min' => $r($m * 0.94), 'max' => $r($m * 1.06), 'eur_m2' => (int)round($z['venta'] * $k), 'n' => $c['n'], 'metodo' => 'zona', 'testigos' => $lista, 'zona' => $z['nombre'], 'base' => $z['venta'], 'fuente' => $z['fuente']];
 }

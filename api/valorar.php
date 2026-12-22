@@ -20,56 +20,22 @@ if (empty($c['rgpd'])) salir(['ok' => false, 'error' => 'rgpd'], 422);
 if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $email = '';
 limitar();
 
-$precios = json_decode((string)file_get_contents(__DIR__ . '/precios.json'), true);
-$z = $precios['zonas'][$zona] ?? null;
-$nombreZona = $z['nombre'] ?? $zona;
-$base = $z['venta'] ?? null;
-$alq = $z['alquiler'] ?? null;
-if (!$base && str_starts_with($zona, 'toledo/')) {       // barrio de Toledo sin dato propio: media de Toledo capital
-    $base = $precios['zonas']['toledo']['venta'];
-    $nombreZona = $nombreZona . ' (media de Toledo)';
-}
-if (!$alq && str_starts_with($zona, 'toledo')) $alq = $precios['zonas']['toledo']['alquiler'];
-
-$m2 = (int)preg_replace('/\D/', '', (string)($v['m2'] ?? ''));
-if ($m2 < 15 || $m2 > 3000) $m2 = (int)($cat['m2'] ?? 0);
-
-// Ajustes (editables): estado, tipo, planta/ascensor, exterior, garaje, terraza, piscina.
-$k = 1.0;
-$k *= ['reformar' => 0.85, 'bueno' => 1.0, 'reformado' => 1.07, 'nuevo' => 1.12][$v['estado'] ?? 'bueno'] ?? 1.0;
-$tipo = $v['tipo'] ?? 'piso';
-$k *= ['atico' => 1.05, 'chalet' => 0.95][$tipo] ?? 1.0;
-if ($tipo !== 'chalet') {
-    $planta = is_numeric($v['planta'] ?? null) ? (int)$v['planta'] : null;
-    $asc = !empty($v['ascensor']);
-    if ($planta === 0) $k *= 0.95;
-    elseif ($planta !== null && $planta >= 2 && !$asc) $k *= 0.92;
-    elseif ($planta !== null && $planta >= 3 && $asc) $k *= 1.03;
-    if (empty($v['exterior'])) $k *= 0.95;
-    if (!empty($v['garaje'])) $k *= 1.03;
-}
-if (!empty($v['terraza'])) $k *= 1.03;
-if (!empty($v['piscina'])) $k *= 1.03;
-$k = max(0.7, min(1.3, $k));
-
-$valor = null; $alquiler = null;
-if ($base && $m2 >= 15) {
-    $pm2 = $base * $k;
-    $r = fn(float $x, int $paso) => (int)(round($x / $paso) * $paso);
-    $medio = $r($m2 * $pm2, 1000);
-    $valor = ['medio' => $medio, 'min' => $r($medio * 0.94, 1000), 'max' => $r($medio * 1.06, 1000), 'm2' => (int)round($pm2)];
-    if ($alq) {
-        $am = $r($m2 * $alq * $k, 10);
-        $alquiler = ['medio' => $am, 'min' => $r($am * 0.92, 10), 'max' => $r($am * 1.08, 10)];
-    }
-}
+$m2 = (int)preg_replace('/\D/', '', (string)($v['m2'] ?? '')); if ($m2 < 15 || $m2 > 3000) $m2 = (int)($cat['m2'] ?? 0); $v['m2'] = $m2;
+$precios = json_decode((string)file_get_contents(__DIR__ . '/precios.json'), true); $z = $precios['zonas'][$zona] ?? null; $nombreZona = $z['nombre'] ?? $zona;
+// Busca 10 viviendas comparables en el banco de testigos (o las más cercanas a esa cifra); si hay menos de 5, precio medio de la zona ajustado.
+require_once __DIR__ . '/../crm/_lib.php'; require_once __DIR__ . '/../crm/_valorar.php';
+$o = $m2 >= 15 ? val_online(['id' => 0, 'tipo' => in_array($v['tipo'] ?? '', ['piso', 'atico', 'duplex', 'chalet'], true) ? $v['tipo'] : 'piso', 'zona' => $nombreZona, 'direccion' => '', 'm2' => $m2, 'hab' => is_numeric($v['habitaciones'] ?? null) ? (int)$v['habitaciones'] : null,
+    'conservacion' => $v['estado'] ?? 'bueno', 'planta' => (string)($v['planta'] ?? ''), 'ascensor' => (int)!empty($v['ascensor']), 'garaje' => (int)!empty($v['garaje']), 'terraza' => (int)!empty($v['terraza']), 'piscina' => (int)!empty($v['piscina']), 'exterior' => (int)!empty($v['exterior']), 'trastero' => 0, 'ano' => $cat['ano'] ?? null]) : null;
+$valor = $o ? ['medio' => $o['valor'], 'min' => $o['min'], 'max' => $o['max'], 'm2' => $o['eur_m2']] : null; $alquiler = null; $base = $o['base'] ?? null; if ($o) $nombreZona = $o['zona'];
+$alq = $z['alquiler'] ?? (str_starts_with($zona, 'toledo') ? $precios['zonas']['toledo']['alquiler'] : null);
+if ($o && $alq) { $k = $base ? max(0.7, min(1.3, $o['eur_m2'] / $base)) : 1; $r = fn(float $x) => (int)(round($x / 10) * 10); $am = $r($m2 * $alq * $k); $alquiler = ['medio' => $am, 'min' => $r($am * 0.92), 'max' => $r($am * 1.08)]; }
 
 $direccion = limpiar($cat['direccion'] ?? '', 200);
 guardar('valoracion', [
     'nombre' => $nombre, 'apellidos' => $apellidos, 'telefono' => $tel, 'email' => $email,
     'zona' => $nombreZona, 'direccion' => $direccion, 'rc' => limpiar($cat['rc'] ?? '', 20),
-], ['contacto' => ['intencion' => limpiar($c['intencion'] ?? ''), 'plazo' => limpiar($c['plazo'] ?? ''), 'informe' => !empty($c['informe'])],
+], ['contacto' => ['intencion' => limpiar($c['intencion'] ?? ''), 'plazo' => limpiar($c['plazo'] ?? ''), 'informe' => !empty($c['informe']), 'comercial' => !empty($c['comercial'])],
     'vivienda' => $v, 'catastro' => $cat, 'zona' => $zona, 'valor' => $valor, 'alquiler' => $alquiler, 'pagina' => limpiar($in['pagina'] ?? '', 200)],
    $valor['medio'] ?? null);
 
-salir(['ok' => true, 'valor' => $valor, 'alquiler' => $alquiler, 'base' => $base, 'zona' => $nombreZona, 'fuente' => $precios['fuente'] ?? '']);
+salir(['ok' => true, 'valor' => $valor, 'alquiler' => $alquiler, 'base' => $base, 'zona' => $nombreZona, 'fuente' => $precios['fuente'] ?? '', 'metodo' => $o['metodo'] ?? '', 'n' => $o['n'] ?? 0, 'testigos' => $o['testigos'] ?? []]);

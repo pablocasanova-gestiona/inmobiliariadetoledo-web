@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /api/inmuebles.php
 Disallow: /api/
 Disallow: /crm/
 Sitemap: https://www.inmobiliariadetoledo.com/sitemap.xml
+Sitemap: https://www.inmobiliariadetoledo.com/api/inmuebles.php?mapa=1

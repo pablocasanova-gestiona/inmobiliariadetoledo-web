@@ -1,0 +1,13 @@
+<?php
+// Dossier de la empresa con los 20 compromisos. No se abre al público hasta que Dirección lo aprueba en Equipo (son compromisos por contrato).
+declare(strict_types=1); require __DIR__ . '/_vista.php'; vista_bd();
+$ok = ajuste('dossier_ok') === '1'; if (!$ok && !crm_usuario()) vista_no('Estamos terminando este documento.');
+const COMPROMISOS = [
+    'Antes de anunciar' => ['Visitamos tu vivienda y te entregamos por escrito una valoración con viviendas comparables de la zona.', 'Te decimos el precio que vemos en el mercado, aunque no sea el que esperas.', 'Revisamos contigo los papeles: escritura, nota simple, IBI, comunidad y certificado energético.', 'Te damos por escrito nuestros honorarios y todos los gastos previstos antes de firmar nada.', 'Preparamos la casa para las fotos y te decimos qué conviene arreglar y qué no merece la pena.'],
+    'El anuncio' => ['Hacemos un reportaje de fotos cuidado de toda la vivienda.', 'No publicamos el anuncio hasta que tú lo hayas visto y aprobado.', 'Lo publicamos en nuestra web y en los portales que acordemos en el contrato.', 'Todos los datos del anuncio serán ciertos: metros, estado, gastos y certificado.', 'Avisamos a los compradores de nuestra base que buscan algo como tu casa.'],
+    'Las visitas' => ['Preguntamos a cada interesado qué busca y si puede comprar antes de llevarlo a tu casa.', 'Ninguna visita sin avisarte antes y sin tu visto bueno.', 'Siempre va una persona de nuestro equipo.', 'Te contamos qué ha dicho cada visita.', 'Te mandamos un informe cada 15 días con contactos, visitas y opiniones.'],
+    'Hasta el notario' => ['Te trasladamos todas las ofertas, por escrito y sin filtrarlas.', 'No cobramos nada al comprador sin que tú lo sepas.', 'Preparamos la señal y las arras, y te las explicamos antes de firmar.', 'Te acompañamos el día de la notaría.', 'Tus datos solo se usan para vender tu casa.'],
+];
+$b = '<section class="cab-zona texto">' . ($ok ? '' : '<p class="pendiente"><b>BORRADOR.</b> Solo lo ve el equipo. Dirección lo aprueba en CRM › Equipo.</p>') . '<h1>Lo que hacemos y cómo lo hacemos</h1><p class="entradilla">20 compromisos por escrito. Si no cumplimos alguno, puedes rescindir el contrato de forma inmediata.</p>'; $n = 0;
+foreach (COMPROMISOS as $t => $l) { $b .= '<h2>' . h($t) . '</h2><ol class="compromisos" start="' . ($n + 1) . '">'; foreach ($l as $c) { $n++; $b .= '<li>' . h($c) . '</li>'; } $b .= '</ol>'; }
+vista('Nuestros 20 compromisos | Inmobiliaria de Toledo', 'Lo que hacemos y cómo lo hacemos.', $b . '<h2>¿Hablamos?</h2><p>Inmobiliaria de Toledo · C/ Aljibillo, 1, 45002 Toledo · <a href="mailto:info@inmobiliariadetoledo.com">info@inmobiliariadetoledo.com</a></p></section>', '/dossier/');

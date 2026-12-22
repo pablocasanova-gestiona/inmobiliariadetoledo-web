@@ -34,37 +34,53 @@ function datosForm(f) {
 async function inicio() {
   try {
     const e = await api('estado');
-    if (e.usuario) { YO = e.usuario; return arrancar(); }
+    if (e.usuario && !location.hash.startsWith('#clave/')) { YO = e.usuario; return arrancar(); }
     pintarEntrar(!e.hay_usuarios);
   } catch (er) { app.innerHTML = `<div class="entrar"><p class="error">${esc(er.message)}</p></div>`; }
 }
 
+const campoClave = (n, t, ac) => `<label>${t}<span class="clave"><input name="${n}" type="password" required autocomplete="${ac}"${ac === 'new-password' ? ' minlength="10"' : ''}><button type="button" class="ojo" aria-label="Ver la contraseña" title="Ver la contraseña">👁</button></span></label>`;
+function engancharOjos() { app.querySelectorAll('.ojo').forEach(b => b.onclick = () => { const i = b.previousElementSibling, v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.classList.toggle('on', v); b.setAttribute('aria-label', v ? 'Ocultar la contraseña' : 'Ver la contraseña'); }); }
 function pintarEntrar(alta) {
   $('#menu').hidden = true; $('#yo').textContent = '';
+  const nueva = (location.hash.match(/^#clave\/([a-f0-9]{64})$/) || [])[1];
+  if (nueva) return pintarNueva(nueva);
   app.innerHTML = alta ? `<form class="entrar" id="f"><h1>Primer acceso</h1>
     <p class="nota">Crea tu cuenta de Dirección. Necesitas el código de primer acceso que te dio Claude (solo vale una vez).</p>
     <label>Código de primer acceso<input name="codigo" required autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX-XXXX"></label>
     <label>Tu nombre<input name="nombre" required autocomplete="name"></label>
     <label>Tu correo<input name="email" type="email" required autocomplete="username"></label>
-    <label>Contraseña (mínimo 12, con letras y números)<input name="clave" type="password" required minlength="12" autocomplete="new-password"></label>
-    <label class="marcas"><span><input type="checkbox" id="ver"> Ver la contraseña</span></label>
+    ${campoClave('clave', 'Contraseña (mínimo 10, con letras y números)', 'new-password')}
     <p class="error" id="err"></p><button class="btn">Crear mi cuenta</button></form>`
     : `<form class="entrar" id="f"><h1>Entrar al CRM</h1>
     <label>Correo<input name="email" type="email" required autocomplete="username"></label>
-    <label>Contraseña<input name="clave" type="password" required autocomplete="current-password"></label>
-    <label class="marcas"><span><input type="checkbox" id="ver"> Ver la contraseña</span></label>
-    <p class="error" id="err"></p><button class="btn">Entrar</button></form>`;
-  $('#ver').onchange = e => { app.querySelector('[name=clave]').type = e.target.checked ? 'text' : 'password'; };
+    ${campoClave('clave', 'Contraseña', 'current-password')}
+    <div class="marcas"><label><input type="checkbox" name="recordar"> Mantener conectado (30 días en este equipo)</label></div>
+    <p class="error" id="err"></p><button class="btn">Entrar</button>
+    <p><button type="button" class="enlace" id="olvido">Recuperar contraseña</button></p></form>`;
+  engancharOjos();
+  const o = $('#olvido'); if (o) o.onclick = pintarOlvido;
   $('#f').onsubmit = async ev => {
-    ev.preventDefault(); const b = ev.target.querySelector('button'); b.disabled = true; $('#err').textContent = '';
+    ev.preventDefault(); const b = ev.target.querySelector('button.btn'); b.disabled = true; $('#err').textContent = '';
     try { await api(alta ? 'alta' : 'entrar', datosForm(ev.target)); const e = await api('estado'); YO = e.usuario; arrancar(); }
     catch (er) { $('#err').textContent = er.message; b.disabled = false; }
   };
 }
+function pintarOlvido() {
+  app.innerHTML = `<form class="entrar" id="f"><h1>Recuperar contraseña</h1><p class="nota">Te mandamos un enlace a tu correo para poner una nueva. Vale una hora.</p>
+    <label>Correo<input name="email" type="email" required autocomplete="username"></label><p class="error" id="err"></p><button class="btn">Enviar enlace</button> <button type="button" class="enlace" id="volver">Volver</button></form>`;
+  $('#volver').onclick = () => pintarEntrar();
+  $('#f').onsubmit = async ev => { ev.preventDefault(); try { await api('olvido', datosForm(ev.target)); ev.target.innerHTML = '<h1>Mira tu correo</h1><p>Si ese correo tiene acceso al CRM, te llegará un enlace en unos minutos. Mira también en «no deseado».</p>'; } catch (er) { $('#err').textContent = er.message; } };
+}
+function pintarNueva(token) {
+  app.innerHTML = `<form class="entrar" id="f"><h1>Contraseña nueva</h1>${campoClave('clave', 'Contraseña nueva (mínimo 10, con letras y números)', 'new-password')}<p class="error" id="err"></p><button class="btn">Guardar</button></form>`;
+  engancharOjos();
+  $('#f').onsubmit = async ev => { ev.preventDefault(); try { await api('clave_nueva', { token, clave: ev.target.clave.value }); history.replaceState(null, '', '/crm/'); aviso('Contraseña cambiada. Ya puedes entrar.'); pintarEntrar(); } catch (er) { $('#err').textContent = er.message; } };
+}
 
 async function arrancar() {
   $('#menu').hidden = false; $('#yo').textContent = YO.nombre;
-  if (!location.hash) location.hash = '#panel';
+  if (!location.hash || location.hash.startsWith('#clave/')) location.hash = '#panel';
   window.onhashchange = ruta; ruta();
 }
 
@@ -72,13 +88,13 @@ function ruta() {
   const h = location.hash.slice(1) || 'panel', [v, id] = h.split('/');
   document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('on', a.dataset.v === v || (v === 'c' && a.dataset.v === 'contactos') || ((v === 'i' || v === 'v') && a.dataset.v === 'inmuebles')));
   window.scrollTo(0, 0);
-  const f = { panel, contactos, c: () => fichaContacto(id), inmuebles, i: () => fichaInmueble(id), v: () => fichaValoracion(id), captura: () => captura(h.slice('captura/'.length)), tareas, equipo, mercado }[v] || panel;
+  const f = { panel, contactos, c: () => fichaContacto(id), inmuebles, i: () => fichaInmueble(id), v: () => fichaValoracion(id), captura: () => captura(h.slice('captura/'.length)), tareas, equipo, mercado, captacion: () => proceso('vendedor'), compradores: () => proceso('comprador'), agenda, facturacion }[v] || panel;
   Promise.resolve(f()).catch(er => { app.innerHTML = `<p class="error">${esc(er.message)}</p>`; });
 }
 
 // ---------- panel ----------
 async function panel() {
-  const d = await api('panel'); L = d.listas; YO = d.usuario; $('#yo').textContent = YO.nombre;
+  const d = await api('panel'); L = d.listas; YO = d.usuario; ponerNivel();
   const c = d.cifras;
   const cif = (n, t, href, cl = '') => `<div class="cifra ${cl}" data-h="${href}"><b>${n}</b><span>${t}</span></div>`;
   const hh = new Date().getHours(), saludo = hh < 6 ? 'Buenas noches' : hh < 14 ? 'Buenos días' : hh < 21 ? 'Buenas tardes' : 'Buenas noches';
@@ -120,25 +136,26 @@ function pintarGuia() {
   el.innerHTML = `<section class="g-card ${x.aplazado ? 'aplazado' : ''}">
     <div class="g-top"><span class="g-paso">Paso ${GUIA_I + 1} de ${P.length}</span>${barra}</div>
     <h2><span class="g-ico">${x.icono}</span> ${esc(x.titulo)}</h2>
-    <p class="g-porque">${esc(x.porque)}</p>
+    ${x.fase ? `<span class="eti">${esc(x.fase)}</span>` : ''}<p class="g-porque">${esc(x.porque)}</p>
     ${x.guion ? `<div class="g-guion"><small>${x.anuncio_url ? 'Mensaje para el formulario del anuncio' : 'Qué decir'}</small><p>${esc(x.guion)}</p><button class="btn peq sec" id="gCopia">Copiar</button></div>` : ''}
     <div class="g-acc">
-      ${x.telefono ? `<a class="btn grande" href="tel:${esc(tel(x.telefono))}">📞 Llamar ${esc(x.telefono)}</a>` : ''}
-      ${x.telefono && x.whatsapp ? `<a class="btn grande sec" target="_blank" rel="noopener" href="https://wa.me/${wa(x.telefono)}?text=${encodeURIComponent(x.guion || '')}">💬 WhatsApp</a>` : ''}
+      ${x.telefono ? `<a class="btn grande ${x.mensaje ? 'sec' : ''}" href="tel:${esc(tel(x.telefono))}">📞 Llamar ${esc(x.telefono)}</a>` : ''}
+      ${x.telefono && x.whatsapp ? `<a class="btn grande ${x.mensaje ? 'bien' : 'sec'}" target="_blank" rel="noopener" href="https://wa.me/${wa(x.telefono)}?text=${encodeURIComponent(x.guion || '')}">💬 WhatsApp</a>` : ''}
       ${x.telefono && !x.whatsapp ? `<span class="nota">WhatsApp: este cliente aún no ha dado permiso. Llámale.</span>` : ''}
       ${x.anuncio_url ? `<a class="btn grande" target="_blank" rel="noopener" href="${esc(x.anuncio_url)}">Abrir el anuncio y escribirle</a>` : ''}
       ${x.enlace ? `<a class="btn grande" href="${esc(x.enlace)}">Abrir y hacerlo ahora</a>` : x.contacto_id ? `<a class="btn peq sec" href="#c/${x.contacto_id}">Ver ficha</a>` : ''}
     </div>
     <label class="g-nota">Nota (opcional)<input id="gNota" placeholder="Ej.: prefiere que le llamen por la tarde"></label>
+    ${x.clave.startsWith('proc:') && x.resultados.includes('cita') ? '<label class="g-nota">Si cierras visita, día y hora<input type="datetime-local" id="gCita"></label>' : ''}
     <p class="g-preg">¿Qué ha pasado?</p>
-    <div class="g-res">${x.resultados.map(k => `<button class="btn ${k === 'luego' ? 'sec' : k === 'no_interesa' ? 'g-no' : k === 'cita' || k === 'interesa' ? 'bien' : ''}" data-res="${k}">${esc(R[k])}</button>`).join('')}</div>
+    <div class="g-res">${x.resultados.map(k => `<button class="btn ${k === 'luego' ? 'sec' : ['no_interesa', 'no_escribir', 'de_momento_no', 'no_visita', 'cancelada'].includes(k) ? 'g-no' : ['cita', 'interesa', 'si', 'enviado', 'senal', 'senal_aceptada', 'segunda', 'visita_hecha', 'escriturado', 'si_busca'].includes(k) ? 'bien' : ''}" data-res="${k}">${esc(R[k])}</button>`).join('')}</div>
     ${P.length > 1 ? `<details class="g-sig"><summary>Después: ${P.slice(GUIA_I + 1, GUIA_I + 4).map(y => esc(y.titulo)).join(' · ')}${P.length - GUIA_I > 4 ? '…' : ''}</summary>
       <ol>${P.map((y, i) => `<li class="${i === GUIA_I ? 'act' : ''}" data-ir="${i}">${y.icono} ${esc(y.titulo)}${y.aplazado ? ' <small>(aplazado)</small>' : ''}</li>`).join('')}</ol></details>` : ''}
   </section>`;
   el.querySelectorAll('[data-w]').forEach(b => b.style.width = b.dataset.w + '%'); // por CSP, sin estilos en línea
   const cp = $('#gCopia'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(x.guion); aviso('Copiado'); } catch { aviso('No he podido copiar', 1); } };
   el.querySelectorAll('[data-res]').forEach(b => b.onclick = async () => {
-    try { const r = await api('guia_resultado', { clave: x.clave, resultado: b.dataset.res, nota: $('#gNota').value }); aviso(r.mensaje); GUIA = r; GUIA_I = 0; pintarGuia(); } catch (er) { aviso(er.message, 1); } });
+    try { const r = await api('guia_resultado', { clave: x.clave, resultado: b.dataset.res, nota: $('#gNota').value, fecha: $('#gCita')?.value || '' }); aviso(r.mensaje); GUIA = r; GUIA_I = 0; pintarGuia(); } catch (er) { aviso(er.message, 1); } });
   el.querySelectorAll('[data-ir]').forEach(li => li.onclick = () => { GUIA_I = +li.dataset.ir; pintarGuia(); el.scrollIntoView({ behavior: 'smooth' }); });
 }
 
@@ -147,7 +164,7 @@ function listaPend(l) {
   return '<div class="lista">' + l.map(p => `<div class="fila" data-c="${p.contacto_id || ''}" data-i="${p.inmueble_id || ''}">
     <div class="q"><b>${esc(p.texto || 'Seguimiento')}</b><small>${p.nombre != null ? nom(p) : ''}${p.ref ? ' · ' + esc(p.ref) : ''}${p.telefono ? ' · ' + esc(p.telefono) : ''}</small></div>
     <div class="d ${p.vencida ? 'venc' : ''}">${fecha(p.fecha)}<br>
-      <button class="btn peq sec" data-hecho="${p.de}:${p.de === 'tarea' ? p.id : p.contacto_id}">Hecho</button></div></div>`).join('') + '</div>';
+      ${p.de === 'proceso' ? '<small>del proceso</small>' : `<button class="btn peq sec" data-hecho="${p.de}:${p.de === 'tarea' ? p.id : p.contacto_id}">Hecho</button>`}</div></div>`).join('') + '</div>';
 }
 
 function enganchar() {
@@ -183,7 +200,9 @@ async function contactos() {
   buscar();
 }
 
-async function cargarListas() { const d = await api('panel'); L = d.listas; }
+async function cargarListas() { const d = await api('panel'); L = d.listas; YO = d.usuario; ponerNivel(); }
+const puedo = p => !!(YO && YO.permisos && YO.permisos[p]);
+function ponerNivel() { $('#yo').textContent = YO.nombre + ' · ' + (L.roles[YO.rol] || YO.rol); document.querySelectorAll('#menu [data-p]').forEach(a => a.hidden = !puedo(a.dataset.p)); }
 
 async function fichaContacto(id) {
   if (!L) await cargarListas();
@@ -200,7 +219,7 @@ async function fichaContacto(id) {
     ${c.proxima_accion || c.proxima_fecha ? `<b>Próximo paso:</b> ${esc(c.proxima_accion)} <span class="${(c.proxima_fecha || '').slice(0, 10) < hoy() ? 'venc' : ''}">${fecha(c.proxima_fecha)}</span> <button class="btn peq sec" data-hecho="contacto:${c.id}">Hecho</button><br>` : ''}
     ${c.notas ? `<p>${esc(c.notas).replace(/\n/g, '<br>')}</p>` : ''}
     ${c.consentimiento ? '' : '<p class="nota">⚠️ Sin consentimiento registrado para comunicaciones comerciales.</p>'}</div>
-  ${actividadForm()}
+  ${d.procesos.map(cajaProceso).join('')}${actividadForm()}
   <h2>Historial</h2>${historia(d.actividades)}
   </div><div>
   ${c.tipo === 'vendedor' || c.tipo === 'propietario_alquiler' || d.inmuebles.length ? `<h2>Sus inmuebles</h2><div class="lista">${d.inmuebles.map(filaInmueble).join('') || '<p class="vacia">Ninguno todavía.</p>'}</div>
@@ -209,7 +228,7 @@ async function fichaContacto(id) {
   </div></div>`;
   $('#editar').onclick = () => formContacto(c);
   const ni = $('#nuevoInm'); if (ni) ni.onclick = () => sessionStorage.setItem('prop-nuevo', c.id);
-  engancharActividad({ contacto_id: c.id }); enganchar();
+  engancharActividad({ contacto_id: c.id }); enganchar(); engancharProceso();
 }
 
 function actividadForm() {
@@ -259,7 +278,7 @@ function formContacto(c) {
   <div class="marcas mt"><label><input type="checkbox" name="consentimiento" ${c.consentimiento ? 'checked' : ''}> Ha dado su consentimiento para recibir comunicaciones (RGPD)</label></div>
   <p class="error" id="err"></p>
   <div class="acciones"><button class="btn">Guardar</button><a class="btn sec" href="${c.id ? '#c/' + c.id : '#contactos'}">Cancelar</a>
-  ${c.id && YO.rol === 'direccion' ? '<button type="button" class="btn mal" id="borrar">Borrar contacto</button>' : ''}</div></form>`;
+  ${c.id && puedo('contactos_borrar') ? '<button type="button" class="btn mal" id="borrar">Borrar contacto</button>' : ''}</div></form>`;
   const enviar = async forzar => {
     const r = await api('guardar_contacto', { id: c.id || 0, datos: datosForm($('#fc')), forzar });
     if (r.duplicado) {
@@ -307,11 +326,11 @@ async function fichaInmueble(id) {
     ${i.comision || i.fin_encargo ? `<br>Honorarios: ${esc(i.comision || '—')} · Encargo hasta ${fecha(i.fin_encargo) || '—'}` : ''}
     ${i.descripcion ? `<p>${esc(i.descripcion).replace(/\n/g, '<br>')}</p>` : ''}</div>
     ${p ? `<h2>Propietario</h2><div class="lista">${filaContacto(p)}</div>` : '<p class="nota">Sin propietario asignado.</p>'}
-    ${actividadForm()}<h2>Historial</h2>${historia(d.actividades)}</div>
+    ${cajaPublicar(i, d.publicacion)}${actividadForm()}<h2>Historial</h2>${historia(d.actividades)}</div>
   <div>${i.operacion === 'venta' ? await valoracionesDe(i.id) : ''}<h2>Compradores que encajan (${d.cruces.length})</h2><div class="lista">${d.cruces.map(filaContacto).join('') || '<p class="vacia">Ningún comprador activo encaja ahora mismo.</p>'}</div>
   <p class="nota">Encaja si coincide la operación, el precio cabe en su presupuesto (+5 %), tiene las habitaciones que pide y está en una de sus zonas.</p></div></div>`;
   $('#editar').onclick = () => formInmueble(i);
-  engancharActividad({ inmueble_id: i.id, contacto_id: '' }); enganchar(); engancharValoraciones(i.id);
+  engancharActividad({ inmueble_id: i.id, contacto_id: '' }); enganchar(); engancharValoraciones(i.id); engancharPublicar(i, d.publicacion);
 }
 
 async function formInmueble(i) {
@@ -332,6 +351,7 @@ async function formInmueble(i) {
   <label>Baños<input name="banos" inputmode="numeric" value="${esc(i.banos)}"></label>
   <label>Planta<input name="planta" value="${esc(i.planta)}"></label>
   <label>Conservación<select name="conservacion">${opts({ reformar: 'A reformar', bueno: 'Buen estado', reformado: 'Reformado', nuevo: 'Obra nueva' }, i.conservacion, '—')}</select></label>
+  <label>Certificado energético<select name="certificado">${opts({ tramite: 'En trámite', exento: 'Exento', A: 'A', B: 'B', C: 'C', D: 'D', E: 'E', F: 'F', G: 'G' }, i.certificado, 'Falta')}</select></label>
   <label>Propietario<select name="propietario_id">${opts(po, i.propietario_id, 'Sin propietario')}</select></label>
   <label>Responsable<select name="responsable">${opts(L.usuarios, i.responsable, 'Sin asignar')}</select></label>
   <label>Honorarios<input name="comision" value="${esc(i.comision)}" placeholder="Ej.: 3 % + IVA"></label>
@@ -339,7 +359,7 @@ async function formInmueble(i) {
   </div><div class="marcas my">${ch('exclusiva', '<b>En exclusiva</b>')}${ch('ascensor', 'Ascensor')}${ch('garaje', 'Garaje')}${ch('terraza', 'Terraza')}${ch('piscina', 'Piscina')}${ch('trastero', 'Trastero')}${ch('exterior', 'Exterior')}</div>
   <label>Descripción<textarea name="descripcion">${esc(i.descripcion)}</textarea></label>
   <p class="error" id="err"></p><div class="acciones"><button class="btn">Guardar</button><a class="btn sec" href="${i.id ? '#i/' + i.id : '#inmuebles'}">Cancelar</a>
-  ${i.id && YO.rol === 'direccion' ? '<button type="button" class="btn mal" id="borrar">Borrar inmueble</button>' : ''}</div></form>`;
+  ${i.id && puedo('inmuebles_borrar') ? '<button type="button" class="btn mal" id="borrar">Borrar inmueble</button>' : ''}</div></form>`;
   $('#fi').onsubmit = async ev => { ev.preventDefault(); $('#err').textContent = '';
     try { const r = await api('guardar_inmueble', { id: i.id || 0, datos: datosForm(ev.target) }); aviso('Guardado'); location.hash = '#i/' + r.id; } catch (er) { $('#err').textContent = er.message; } };
   const b = $('#borrar'); if (b) b.onclick = async () => { if (!confirm('¿Borrar este inmueble y su historial? No se puede deshacer.')) return; try { await api('borrar_inmueble', { id: i.id }); aviso('Borrado'); location.hash = '#inmuebles'; } catch (er) { aviso(er.message, 1); } };
@@ -355,33 +375,98 @@ async function tareas() {
 
 // ---------- equipo ----------
 async function equipo() {
-  const d = await api('usuarios');
-  app.innerHTML = `<h1>Equipo y cuenta</h1>
-  <div class="caja"><b>Mi contraseña</b><form id="fk" class="rejilla mt">
-    <label>Actual<input type="password" name="actual" required autocomplete="current-password"></label>
-    <label>Nueva (12+, letras y números)<input type="password" name="nueva" required minlength="12" autocomplete="new-password"></label>
-    <div><button class="btn">Cambiar</button></div></form></div>
-  <h2>Personas con acceso</h2><table><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Último acceso</th><th></th></tr>
-  ${d.usuarios.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.email)}</td><td>${u.rol === 'direccion' ? 'Dirección' : 'Agente'}</td><td>${fecha(u.ultimo) || '—'}</td>
-    <td>${d.direccion && u.id !== d.yo ? `<button class="btn peq sec" data-u="${u.id}" data-a="${u.activo ? 0 : 1}">${u.activo ? 'Quitar acceso' : 'Dar acceso'}</button>` : u.activo ? '' : 'Sin acceso'}</td></tr>`).join('')}</table>
-  ${d.direccion ? `<form id="fu" class="caja mt"><b>Dar de alta a alguien del equipo</b><div class="rejilla mt">
+  if (!L) await cargarListas();
+  const d = await api('usuarios'); const DN = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  const rolesMios = Object.fromEntries(Object.entries(d.roles).filter(([k], n) => d.direccion || n > d.mi_nivel));
+  const gestiono = u => d.gestiona && u.id !== d.yo && (d.direccion || Object.keys(d.roles).indexOf(u.rol) > d.mi_nivel);
+  app.innerHTML = `<h1>Equipo y permisos</h1>
+  ${d.gestiona ? `<form id="fu" class="caja"><b>Dar de alta a una persona</b><div class="rejilla mt">
     <label>Nombre<input name="nombre" required></label><label>Correo<input name="email" type="email" required></label>
-    <label>Rol<select name="rol"><option value="agente">Agente</option><option value="direccion">Dirección</option></select></label>
-    <label>Contraseña inicial (dásela en persona)<input name="clave" type="text" required minlength="12" autocomplete="off"></label></div>
-    <div class="acciones"><button class="btn">Dar de alta</button></div></form>
-    <div class="acciones"><a class="btn sec" href="/crm/api.php?exportar=contactos">Descargar contactos (Excel/CSV)</a><a class="btn sec" href="/crm/api.php?exportar=inmuebles">Descargar inmuebles</a><button class="btn sec" id="reg">Ver registro de accesos</button></div><div id="regl"></div>` : ''}
+    <label>Nivel<select name="rol">${opts(rolesMios, 'comercial')}</select></label>
+    ${campoClave('clave', 'Contraseña inicial (10+, letras y números; dásela en persona)', 'new-password')}</div>
+    <div class="acciones"><button class="btn">Dar de alta</button></div></form>` : ''}
+  <h2>Personas con acceso</h2><div class="tabla"><table><tr><th>Nombre</th><th>Correo</th><th>Nivel</th><th>Último acceso</th><th></th></tr>
+  ${d.usuarios.map(u => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.email)}</td><td>${gestiono(u) ? `<select data-nivel="${u.id}">${opts(rolesMios, u.rol)}</select>` : esc(d.roles[u.rol] || u.rol)}</td><td>${fecha(u.ultimo) || '—'}</td>
+    <td>${gestiono(u) ? `<button class="btn peq sec" data-u="${u.id}" data-a="${u.activo ? 0 : 1}">${u.activo ? 'Quitar acceso' : 'Dar acceso'}</button>` : u.activo ? '' : 'Sin acceso'}</td></tr>`).join('')}</table></div>
+  ${d.permisos ? `<h2>Qué puede ver y hacer cada nivel</h2><p class="nota">Marca o desmarca: se guarda al momento. Dirección lo puede todo siempre.</p><div class="tabla"><table class="permisos"><tr><th>Permiso</th>${Object.entries(d.roles).map(([k, v]) => `<th>${esc(v)}</th>`).join('')}</tr>
+    ${Object.entries(d.permisos).map(([k, x], n, l) => `${!n || l[n - 1][1][0] !== x[0] ? `<tr class="grupo"><td colspan="5">${esc(x[0])}</td></tr>` : ''}<tr><td>${esc(x[1])}</td>${Object.keys(d.roles).map(ro => `<td><input type="checkbox" aria-label="${esc(d.roles[ro])}: ${esc(x[1])}" data-perm="${ro}:${k}" ${+d.matriz[ro][k] ? 'checked' : ''} ${ro === 'direccion' ? 'disabled' : ''}></td>`).join('')}</tr>`).join('')}</table></div>` : ''}
+  ${d.agenda ? `<form id="fag" class="caja mt"><b>Horario de visitas</b><p class="nota">Con esto el cliente elige día y hora en su enlace. Sin horario, pide mañana o tarde y le llamáis.</p>
+    ${[1, 2, 3, 4, 5, 6, 7].map(n => { const t = d.agenda.dias[n] || []; return `<div class="horario"><span>${DN[n]}</span>${[0, 1].map(k => `<input type="time" aria-label="${DN[n]}, ${k ? 'tarde' : 'mañana'}, desde" data-h="${n}:${k}:0" value="${esc(t[k]?.[0] || '')}"> a <input type="time" aria-label="${DN[n]}, ${k ? 'tarde' : 'mañana'}, hasta" data-h="${n}:${k}:1" value="${esc(t[k]?.[1] || '')}">`).join('<i></i>')}</div>`; }).join('')}
+    <div class="rejilla mt"><label>Minutos por visita<input name="minutos" inputmode="numeric" value="${d.agenda.minutos}"></label><label>Antelación mínima (horas)<input name="antelacion" inputmode="numeric" value="${d.agenda.antelacion}"></label></div>
+    <div class="acciones"><button class="btn">Guardar horario</button></div></form>
+    <div class="caja"><b>Dossier con los 20 compromisos</b><p class="nota">Son compromisos por contrato: léelos antes de aprobarlos. Hasta entonces el enlace no se abre a los clientes.</p>
+    <p><a class="btn sec" href="/dossier/" target="_blank">Ver el dossier</a> <button class="btn ${d.dossier_ok ? 'mal' : ''}" id="dosOk">${d.dossier_ok ? 'Retirar la aprobación' : 'Aprobar y abrir a los clientes'}</button></p></div>` : ''}
+  ${d.portales ? `<div class="caja"><b>Portales donde se publica</b><p>${d.portales.map(p => `<span class="eti">${esc(p.nombre)}</span>${p.clave !== 'web' ? `<button class="enlace" data-portal-act="${esc(p.clave)}" data-a="${p.activo ? 0 : 1}">${p.activo ? 'quitar' : 'activar'}</button>` : ''}`).join(' ')}</p>
+    <form id="fpo" class="barra"><input name="nombre" required placeholder="Otro portal, por ejemplo HABITACLIA"><button class="btn">Añadir portal</button></form></div>` : ''}
+  <div class="caja"><b>Mi contraseña</b><form id="fk" class="rejilla mt">${campoClave('actual', 'Actual', 'current-password')}${campoClave('nueva', 'Nueva (10+, letras y números)', 'new-password')}<div><button class="btn">Cambiar</button></div></form></div>
+  <div class="acciones">${puedo('exportar') ? '<a class="btn sec" href="/crm/api.php?exportar=contactos">Descargar contactos (Excel/CSV)</a><a class="btn sec" href="/crm/api.php?exportar=inmuebles">Descargar inmuebles</a>' : ''}${puedo('registro') ? '<button class="btn sec" id="reg">Ver registro de accesos</button>' : ''}</div><div id="regl"></div>
   <div class="caja mt"><b>Botón «Añadir como testigo» (Idealista y Fotocasa)</b>
     <p class="nota">Arrastra este botón a la barra de marcadores de tu navegador (una sola vez). Cuando estés viendo un anuncio en Idealista o Fotocasa, púlsalo: se abre el CRM con el anuncio leído para que lo revises y lo guardes como testigo.</p>
     <p><a class="btn" id="marcador" href="#">➕ Testigo IT</a></p></div>
   <div class="acciones"><button class="btn mal" id="salir">Salir del CRM</button></div>`;
+  engancharOjos(); const va = async (f, t) => { try { await f(); aviso(t || 'Hecho'); equipo(); } catch (er) { aviso(er.message, 1); } };
   const mk = $('#marcador'); mk.setAttribute('href', marcador()); mk.onclick = e => { e.preventDefault(); aviso('No lo pulses aquí: arrástralo a la barra de marcadores.'); };
   $('#fk').onsubmit = async ev => { ev.preventDefault(); try { await api('clave', datosForm(ev.target)); ev.target.reset(); aviso('Contraseña cambiada'); } catch (er) { aviso(er.message, 1); } };
-  $('#salir').onclick = async () => { await api('salir'); YO = null; location.hash = ''; pintarEntrar(false); };
-  app.querySelectorAll('[data-u]').forEach(b => b.onclick = async () => { const u = d.usuarios.find(x => x.id == b.dataset.u);
-    try { await api('guardar_usuario', { id: u.id, nombre: u.nombre, rol: u.rol, activo: +b.dataset.a }); aviso('Hecho'); equipo(); } catch (er) { aviso(er.message, 1); } });
-  const fu = $('#fu'); if (fu) fu.onsubmit = async ev => { ev.preventDefault(); try { await api('guardar_usuario', datosForm(ev.target)); aviso('Alta hecha'); equipo(); } catch (er) { aviso(er.message, 1); } };
+  $('#salir').onclick = async () => { await api('salir'); YO = null; L = null; location.hash = ''; pintarEntrar(false); };
+  const us = id => d.usuarios.find(x => x.id == id);
+  app.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const u = us(b.dataset.u); va(() => api('guardar_usuario', { id: u.id, nombre: u.nombre, rol: u.rol, activo: +b.dataset.a })); });
+  app.querySelectorAll('[data-nivel]').forEach(b => b.onchange = () => { const u = us(b.dataset.nivel); va(() => api('guardar_usuario', { id: u.id, nombre: u.nombre, rol: b.value, activo: u.activo }), 'Nivel cambiado'); });
+  app.querySelectorAll('[data-perm]').forEach(c => c.onchange = async () => { const [rol, permiso] = c.dataset.perm.split(':'); try { await api('guardar_permiso', { rol, permiso, valor: c.checked ? 1 : 0 }); aviso('Guardado'); } catch (er) { c.checked = !c.checked; aviso(er.message, 1); } });
+  const fu = $('#fu'); if (fu) fu.onsubmit = ev => { ev.preventDefault(); va(() => api('guardar_usuario', datosForm(ev.target)), 'Alta hecha'); };
+  const fa = $('#fag'); if (fa) fa.onsubmit = ev => { ev.preventDefault(); const dias = {}; const h = k => app.querySelector(`[data-h="${k}"]`).value; for (let n = 1; n <= 7; n++) for (const k of [0, 1]) if (h(`${n}:${k}:0`) && h(`${n}:${k}:1`)) (dias[n] ||= []).push([h(`${n}:${k}:0`), h(`${n}:${k}:1`)]); va(() => api('guardar_agenda', { dias, minutos: fa.minutos.value, antelacion: fa.antelacion.value }), 'Horario guardado'); };
+  const dk = $('#dosOk'); if (dk) dk.onclick = () => { if (d.dossier_ok || confirm('¿Has leído los 20 compromisos y los apruebas? Se podrán abrir desde los enlaces que mandéis.')) va(() => api('aprobar_dossier', { valor: d.dossier_ok ? 0 : 1 })); };
+  const fp = $('#fpo'); if (fp) fp.onsubmit = ev => { ev.preventDefault(); va(() => api('guardar_portal', datosForm(ev.target)), 'Portal añadido'); };
+  app.querySelectorAll('[data-portal-act]').forEach(b => b.onclick = () => va(() => api('guardar_portal', { clave: b.dataset.portalAct, activo: +b.dataset.a })));
   const rg = $('#reg'); if (rg) rg.onclick = async () => { const r = await api('registro');
-    $('#regl').innerHTML = `<table><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>IP</th></tr>${r.registro.map(x => `<tr><td>${fecha(x.momento)} ${esc((x.momento || '').slice(11, 16))}</td><td>${esc(x.nombre || '—')}</td><td>${esc(x.accion)} ${esc(x.detalle || '')}</td><td>${esc(x.ip)}</td></tr>`).join('')}</table>`; };
+    $('#regl').innerHTML = `<div class="tabla"><table><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>IP</th></tr>${r.registro.map(x => `<tr><td>${fecha(x.momento)} ${esc((x.momento || '').slice(11, 16))}</td><td>${esc(x.nombre || '—')}</td><td>${esc(x.accion)} ${esc(x.detalle || '')}</td><td>${esc(x.ip)}</td></tr>`).join('')}</table></div>`; };
+}
+
+// ---------- proceso: captación (propietarios) y compradores ----------
+const cuando = f => !f ? '' : f.slice(0, 16) <= new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) ? '<b class="venc">Ahora</b>' : fecha(f);
+const cajaProceso = x => `<div class="caja proceso"><span class="eti e-nuevo">${esc(x.fase)}</span> <b>${esc(x.que || 'Esperando')}</b> ${cuando(x.proximo)}${x.ref ? ' · ' + esc(x.ref) : ''}
+  ${x.respuestas.length ? `<p class="nota">¿Ha contestado algo? Apúntalo aquí y el sistema cambia la fase.</p><div class="acciones">${x.respuestas.includes('cita') ? '<input type="datetime-local" class="pCita" aria-label="Día y hora de la visita">' : ''}${x.respuestas.map(k => `<button class="btn peq sec" data-resp="${x.id}:${k}">${esc(x.nombres[k] || k)}</button>`).join('')}</div>` : ''}</div>`;
+function engancharProceso(alFinal) { app.querySelectorAll('[data-resp]').forEach(b => b.onclick = async () => { const [id, respuesta] = b.dataset.resp.split(':');
+  try { const r = await api('proceso_respuesta', { id: +id, respuesta, fecha: b.parentElement.querySelector('.pCita')?.value || '' }); aviso(r.mensaje); (alFinal || ruta)(); } catch (er) { aviso(er.message, 1); } }); }
+async function proceso(tipo) {
+  if (!L) await cargarListas();
+  const d = await api('procesos', { tipo }), V = tipo === 'vendedor', F = Object.entries(d.fases);
+  const camino = V ? ['entrada', 'gestion_venta', 'en_venta', 'vendido'] : ['informacion', 'visita', 'segunda_visita', 'cierre', 'comprado']; const t0 = d.embudo?.[camino[0]] || 0;
+  app.innerHTML = `<h1>${V ? 'Captación' : 'Compradores'}</h1><p class="nota">${V ? 'El secreto de la inmobiliaria: cuantos más inmuebles captemos, más venderemos.' : 'De la primera pregunta al notario.'} Cada persona avanza sola según lo que conteste.</p>
+  ${d.embudo ? `<div class="camino">${camino.map((k, n) => `<div><b>${d.embudo[k] || 0}</b><span>${esc(d.fases[k])}</span><small>${n && t0 ? Math.round((d.embudo[k] || 0) / t0 * 100) + ' % de las entradas' : n ? '—' : 'han entrado'}</small></div>`).join('')}</div>` : ''}
+  <div class="tablero">${F.map(([k, v]) => { const l = d.procesos.filter(x => x.fase === k); return `<section><h2>${esc(v)} <small>${l.length}</small></h2>${l.map(x => `<div class="ficha-p" data-c="${x.contacto_id}"><b>${nom(x)}</b><small>${esc(x.ref || '')} ${esc(x.zona || '')}${V && x.valor_estimado ? ' · ≈ ' + eur(x.valor_estimado) : ''}${!V && x.precio ? ' · ' + eur(x.precio) : ''}</small>${+x.no_escribir ? '<small class="venc">No quiere mensajes</small>' : x.que ? `<small>${esc(x.que)} · ${cuando(x.proximo)}</small>` : ''}</div>`).join('') || '<p class="vacia">—</p>'}</section>`; }).join('')}</div>`;
+  app.querySelectorAll('.ficha-p').forEach(f => f.onclick = () => location.hash = '#c/' + f.dataset.c);
+}
+async function agenda() {
+  const d = await api('agenda'); let dia = '';
+  app.innerHTML = `<h1>Agenda de visitas</h1>${d.configurada ? '' : '<div class="avisos">Falta el horario de visitas. Hasta que Dirección lo ponga en Equipo, el cliente pide mañana o tarde y le llamáis para cerrar la hora.</div>'}
+  ${d.citas.map(c => { const f = c.inicio.slice(0, 10), h = f !== dia ? `<h2>${new Date(f + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>` : ''; dia = f; return h + `<div class="lista"><div class="fila" data-c="${c.contacto_id}"><div class="q"><b>${c.inicio.slice(11, 16)} · ${nom(c)}</b><small>${esc(c.ref || '')} ${esc(c.direccion || c.zona || '')}${c.quien ? ' · con ' + esc(c.quien) : ''}</small></div><div class="d">${esc(c.telefono || '')}</div></div></div>`; }).join('') || '<div class="lista mt"><p class="vacia">No hay visitas cerradas.</p></div>'}`;
+  enganchar();
+}
+async function facturacion() { if (!L) await cargarListas(); app.innerHTML = puedo('facturacion') ? '<h1>Facturación</h1><div class="caja"><b>En preparación.</b><p class="nota">Aquí irán las facturas de honorarios. Está aparcado hasta que Dirección lo decida.</p></div>' : '<p class="error">Tu nivel no permite ver Facturación.</p>'; }
+
+// ---------- del contrato a publicar ----------
+function cajaPublicar(i, d) {
+  const listo = !d.falta.length;
+  return `<h2>Fotos</h2><div class="fotos">${Array.from({ length: d.fotos }, (_, n) => `<figure><img src="/crm/documento.php?inm=${i.id}&foto=${n + 1}&v=${Date.now()}" alt="Foto ${n + 1}"><figcaption>${n ? `<button class="enlace" data-fport="${n + 1}">portada</button>` : '<b>Portada</b>'}<button class="enlace" data-fborra="${n + 1}">quitar</button></figcaption></figure>`).join('') || '<p class="nota">Sin fotos todavía.</p>'}</div>
+  <p class="acciones"><label class="btn sec peq">+ Subir fotos<input type="file" id="fotosInm" accept="image/*" multiple hidden></label><button class="btn sec peq" id="autoc">✨ Completar lo que se pueda (Catastro y descripción)</button></p>
+  <h2>Contrato y documentos</h2><div class="caja">${d.documentos.map(x => `<p><a href="/crm/documento.php?id=${x.id}" target="_blank" rel="noopener">${esc(x.nombre)}</a> · ${esc(d.doc_tipos[x.tipo])} · ${fecha(x.creado)} ${puedo('inmuebles_borrar') ? `<button class="enlace" data-dborra="${x.id}">borrar</button>` : ''}</p>`).join('') || '<p class="nota">Al subir el contrato, el inmueble pasa solo a EN VENTA.</p>'}
+    <div class="barra"><select id="docTipo" aria-label="Tipo de documento">${opts(d.doc_tipos, 'exclusiva')}</select><label class="btn">Subir PDF o foto<input type="file" id="docF" accept="application/pdf,image/jpeg" hidden></label></div></div>
+  <h2>Publicar</h2><div class="caja ${listo ? 'compartir' : ''}">${listo ? '<p class="ok-txt">✔ Ficha completa y contrato subido.</p>' : `<div class="avisos"><b>Para poder publicar falta:</b> ${d.falta.map(esc).join(' · ')}</div>`}
+    ${d.portales.map(p => { const x = p.publicado; return `<div class="portal"><b>${esc(p.nombre)}</b><span>${!x ? 'No publicado' : p.clave === 'web' ? `<a href="/inmueble/${esc(i.ref)}/" target="_blank">Publicado: ver el anuncio</a>` : x.enlace ? `<a href="${esc(x.enlace)}" target="_blank" rel="noopener">Publicado: ver el anuncio</a>` : `Pendiente de subir a mano <input data-enl="${esc(p.clave)}" type="url" placeholder="Pega el enlace del anuncio">`}</span>
+      <button class="btn peq ${x ? 'mal' : ''}" data-pub="${esc(p.clave)}" data-a="${x ? 0 : 1}" ${!puedo('publicar') || (!x && !listo) ? 'disabled' : ''}>${x ? 'No publicar' : 'Publicar'}</button></div>`; }).join('')}
+    <p class="nota">WEB se publica al momento. Los demás portales aún no están conectados: se marcan, se suben a mano y se pega el enlace.</p></div>`;
+}
+function engancharPublicar(i, d) {
+  const va = async f => { try { const r = await f(); aviso(r.mensaje || 'Hecho'); fichaInmueble(i.id); } catch (er) { aviso(er.message, 1); } }; const I = { inmueble_id: i.id };
+  const leer = f => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(f); });
+  $('#fotosInm').onchange = async ev => { let n = 0; for (const f of ev.target.files) try { aviso('Subiendo foto ' + (++n) + '…'); await api('subir_foto_inm', { ...I, data: await reducir(f) }); } catch (er) { aviso(er.message, 1); break; } fichaInmueble(i.id); };
+  $('#autoc').onclick = () => va(() => api('autocompletar', I));
+  $('#docF').onchange = ev => { const f = ev.target.files[0]; if (f) va(async () => api('subir_documento', { ...I, tipo: $('#docTipo').value, nombre: f.name, data: await leer(f) })); };
+  app.querySelectorAll('[data-fport]').forEach(b => b.onclick = () => va(() => api('portada_foto_inm', { ...I, n: +b.dataset.fport })));
+  app.querySelectorAll('[data-fborra]').forEach(b => b.onclick = () => { if (confirm('¿Quitar esta foto?')) va(() => api('borrar_foto_inm', { ...I, n: +b.dataset.fborra })); });
+  app.querySelectorAll('[data-dborra]').forEach(b => b.onclick = () => { if (confirm('¿Borrar este documento? No se puede deshacer.')) va(() => api('borrar_documento', { ...I, id: +b.dataset.dborra })); });
+  app.querySelectorAll('[data-pub]').forEach(b => b.onclick = () => va(() => api('publicar', { ...I, portal: b.dataset.pub, valor: +b.dataset.a })));
+  app.querySelectorAll('[data-enl]').forEach(x => x.onchange = () => va(() => api('enlace_portal', { ...I, portal: x.dataset.enl, enlace: x.value })));
 }
 
 inicio();

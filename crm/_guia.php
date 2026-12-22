@@ -25,15 +25,20 @@ function guia_hace(string $momento): string {
 
 // Lista ordenada de pasos para el usuario. Dirección ve todo; un agente ve lo suyo y lo que no tiene responsable.
 function guia_pasos(array $u): array {
-    $p = crm_bd(); $hoy = date('Y-m-d'); $yo = (int)$u['id']; $todo = ($u['rol'] ?? '') === 'direccion';
+    $p = crm_bd(); $hoy = date('Y-m-d'); $yo = (int)$u['id']; $todo = puede($u, 'ver_todo');
     $mio = fn($resp) => $todo || $resp === null || (int)$resp === $yo;
     $E = json_decode((string)@file_get_contents(__DIR__ . '/_empresa.json'), true) ?: ['MARCA' => 'Inmobiliaria de Toledo'];
     $marca = $E['MARCA'] ?? 'Inmobiliaria de Toledo'; $yoNom = explode(' ', (string)$u['nombre'])[0];
     $pasos = [];
     $add = function (array $x) use (&$pasos) { $pasos[] = $x + ['acciones' => [], 'guion' => '', 'resultados' => ['hecho', 'luego']]; };
 
-    // Contactos ya «tocados» hoy por una tarea: para no repetir el mismo contacto en dos tarjetas.
-    $vistos = [];
+    // Quien está en el proceso (vendedor o comprador) solo sale con la tarjeta de su proceso: para no repetir a la misma persona.
+    $vistos = []; $enproc = array_flip($p->query("SELECT contacto_id FROM procesos WHERE fase NOT IN ('vendido','comprado')")->fetchAll(PDO::FETCH_COLUMN));
+    foreach (proc_tarjetas($u) as $t) { $add($t); $vistos[(int)$t['contacto_id']] = true; }
+    foreach ($p->query("SELECT x.*, i.ref, i.zona, i.responsable, t.nombre pn FROM publicaciones x JOIN inmuebles i ON i.id=x.inmueble_id JOIN portales t ON t.clave=x.portal WHERE x.portal<>'web' AND x.enlace='' ORDER BY x.desde")->fetchAll() as $x)
+        if ($mio($x['responsable']) && puede($u, 'publicar')) $add(['clave' => 'portal:' . $x['inmueble_id'] . ':' . $x['portal'], 'prio' => 5.2, 'icono' => '📢', 'titulo' => 'Sube ' . $x['ref'] . ' a ' . $x['pn'], 'porque' => 'Está marcado para publicar. Ese portal aún no está conectado: súbelo y pega el enlace del anuncio en la ficha.', 'enlace' => '#i/' . $x['inmueble_id'], 'resultados' => ['luego']]);
+    foreach ($p->query("SELECT * FROM inmuebles WHERE estado IN ('en_venta','en_alquiler') AND NOT EXISTS (SELECT 1 FROM publicaciones x WHERE x.inmueble_id=inmuebles.id)")->fetchAll() as $i)
+        if ($mio($i['responsable'])) { $f = pub_falta($i); $add(['clave' => 'pub:' . $i['id'], 'prio' => 2.2, 'icono' => '🚀', 'titulo' => ($f ? 'Completa ' : 'Publica ') . $i['ref'], 'porque' => $f ? 'Para poder publicarlo falta: ' . implode(', ', $f) . '.' : 'La ficha está completa y el contrato subido. Elige dónde publicarlo.', 'enlace' => '#i/' . $i['id'], 'resultados' => ['luego']]); }
 
     // 1 · Tareas creadas por el sistema que son urgentes: ha abierto su informe, pide visita desde el informe.
     $q = $p->query('SELECT a.*, c.nombre, c.apellidos, c.telefono, c.consentimiento, c.responsable, c.tipo ctipo, i.ref, i.direccion idir
@@ -60,7 +65,7 @@ function guia_pasos(array $u): array {
 
     // 2 · Contactos nuevos sin atender: llamar ya (la velocidad de respuesta es lo que más convierte).
     foreach ($p->query('SELECT * FROM contactos WHERE etapa=\'nuevo\' AND (proxima_fecha IS NULL OR substr(proxima_fecha,1,10) <= \'' . $hoy . '\') ORDER BY creado')->fetchAll() as $c) {
-        if (!$mio($c['responsable']) || isset($vistos[(int)$c['id']])) continue; $vistos[(int)$c['id']] = true;
+        if (!$mio($c['responsable']) || isset($vistos[(int)$c['id']]) || isset($enproc[(int)$c['id']])) continue; $vistos[(int)$c['id']] = true;
         $n = guia_nombre($c); $o = $c['origen'];
         [$tit, $guion] = match (true) {
             $o === 'web-valoracion' || $c['tipo'] === 'vendedor' => ['Llama a ' . $n . ': quiere vender', "Hola, {$n}. Soy {$yoNom}, de {$marca}. Ha pedido en nuestra web la valoración de su vivienda. ¿Tiene un minuto? Para darle un precio fiable necesito confirmar un par de datos: ¿la vivienda está reformada? ¿Qué planta es y tiene ascensor? Con eso le preparo un informe completo con viviendas comparables y se lo mando por WhatsApp hoy mismo."],
@@ -100,7 +105,7 @@ function guia_pasos(array $u): array {
                     'contacto_id' => $c['id'] ?? null, 'telefono' => $c['telefono'] ?? '', 'whatsapp' => (int)($c['consentimiento'] ?? 0) === 1, 'enlace' => '#v/' . $v['id'], 'resultados' => ['contesto', 'no_contesta', 'luego']]);
             }
         }
-        foreach ($p->query('SELECT i.* FROM inmuebles i WHERE i.estado=\'captacion\' AND NOT EXISTS (SELECT 1 FROM valoraciones v WHERE v.inmueble_id=i.id)')->fetchAll() as $i) {
+        foreach ($p->query('SELECT i.* FROM inmuebles i WHERE i.estado=\'captacion\' AND NOT EXISTS (SELECT 1 FROM valoraciones v WHERE v.inmueble_id=i.id) AND NOT EXISTS (SELECT 1 FROM procesos x WHERE x.inmueble_id=i.id AND (x.no_escribir=1 OR x.fase IN (\'baja\',\'vendido\')))')->fetchAll() as $i) {
             if (!$mio($i['responsable'])) continue;
             $add(['clave' => 'valnueva:' . $i['id'], 'prio' => 6, 'icono' => '📊', 'titulo' => 'Prepara la valoración de ' . ($i['direccion'] ?: $i['ref']),
                 'porque' => 'Vivienda en captación sin informe. El informe es lo que consigue la visita.', 'enlace' => '#i/' . $i['id'], 'inmueble_id' => $i['id'], 'resultados' => ['luego']]);
@@ -139,12 +144,13 @@ function guia_pasos(array $u): array {
     usort($pasos, fn($a, $b) => (isset($luego[$a['clave']]) <=> isset($luego[$b['clave']])) ?: $a['prio'] <=> $b['prio']);
     foreach ($pasos as &$x) $x['aplazado'] = isset($luego[$x['clave']]); unset($x);
     $s = $p->prepare('SELECT COUNT(*) FROM registro WHERE usuario=? AND accion LIKE \'guía:%\' AND accion<>\'guía: luego\' AND substr(momento,1,10)=?'); $s->execute([$yo, $hoy]);
-    return ['pasos' => $pasos, 'hechos_hoy' => (int)$s->fetchColumn(), 'resultados' => GUIA_RESULTADOS];
+    return ['pasos' => $pasos, 'hechos_hoy' => (int)$s->fetchColumn(), 'resultados' => PROC_RESPUESTAS + GUIA_RESULTADOS];
 }
 
 // Lo que pasa con cada resultado: se anota en el historial y se programa solo el siguiente paso.
-function guia_resultado(array $u, string $clave, string $res, string $nota = ''): string {
+function guia_resultado(array $u, string $clave, string $res, string $nota = '', ?string $fecha = null): string {
     $p = crm_bd(); $ahora = crm_ahora(); $uid = (int)$u['id'];
+    if (str_starts_with($clave, 'proc:') && $res !== 'luego') { $m = proc_respuesta($u, (int)substr($clave, 5), $res, crm_txt($nota, 1000), $fecha); crm_anotar($uid, 'guía: ' . $res, $clave); return $m; }
     if (!isset(GUIA_RESULTADOS[$res])) throw new InvalidArgumentException('Resultado no válido.');
     [$tipo, $id] = array_pad(explode(':', $clave, 3), 2, '0'); $id = (int)$id; $partes = explode(':', $clave);
     if ($res === 'luego') { crm_anotar($uid, 'guía: luego', $clave); return 'Lo dejo para el final de tu lista de hoy.'; }

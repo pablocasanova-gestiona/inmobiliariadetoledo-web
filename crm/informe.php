@@ -21,7 +21,7 @@ if (!empty($_GET['t'])) {
     $d = json_decode((string)$row['instantanea'], true); $vid = (int)$row['id'];
 } else {
     $u = crm_usuario(); if (!$u) no(401, 'Entra en el CRM para ver la vista previa.');
-    $vid = (int)($_GET['id'] ?? 0); $d = val_datos($vid); if (!$d) no(404, 'No existe esa valoración.');
+    $vid = (int)($_GET['id'] ?? 0); $d = val_datos($vid); if (!$d || !ve_fila($u, $d['inmueble'])) no(404, 'No existe esa valoración.');
     $d['zona'] = val_zona($d['inmueble']); $d['agente'] = $u; $d['emitida'] = crm_ahora(); $d['tendencia'] = val_tendencia($d['zona'], $d['inmueble']); $d['zonas'] = val_zonas_lista();
     $d['notariado'] = val_notariado($d['zona']); $d['oficiales'] = ine_resumen(ine_datos());
     $borrador = true;

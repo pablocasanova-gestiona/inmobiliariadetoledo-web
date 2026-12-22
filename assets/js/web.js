@@ -24,3 +24,11 @@
     });
   });
 })();
+
+// En qué se apoya la valoración: siempre se dice cuántas viviendas comparables hay de verdad.
+window.testigosHtml = function (j) {
+  var e = function (t) { var x = document.createElement('span'); x.textContent = t == null ? '' : String(t); return x.innerHTML; }, n = function (v) { return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €'; };
+  var t = j.testigos || [], s = j.metodo === 'testigos' ? '<p>Precio medio de mercado <b>avalado por ' + j.n + ' viviendas de tu zona</b> con características parecidas.</p>'
+    : '<p>Precio medio de mercado de ' + e(j.zona) + ', ajustado a tu vivienda.' + (t.length ? ' Hemos encontrado además <b>' + t.length + (t.length === 1 ? ' vivienda comparable' : ' viviendas comparables') + '</b>.' : '') + '</p>';
+  return s + (t.length ? '<table class="carac"><tr><th>Zona</th><th>Vivienda</th><th>Precio</th></tr>' + t.slice(0, 10).map(function (x) { return '<tr><td>' + e(x.zona) + '</td><td>' + x.m2 + ' m²' + (x.hab ? ' · ' + x.hab + ' hab.' : '') + '</td><td>' + n(x.precio) + '</td></tr>'; }).join('') + '</table>' : '');
+};

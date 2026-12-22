@@ -149,3 +149,5 @@ label.check input{width:18px;height:18px;position:absolute;left:0;top:2px;margin
 .art-indice{background:var(--claro);border-radius:12px;padding:14px 18px;margin:20px 0}.art-indice ol{margin:.4em 0 0;padding-left:1.2em}
 .articulo table{border-collapse:collapse;width:100%;margin:1em 0}.articulo th,.articulo td{border-bottom:1px solid var(--linea);padding:8px;text-align:left}
 .art-indice-tit{margin:0;font-weight:700;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;color:var(--oscuro)}
+.d5{margin:0;font-weight:700}.d5 b{display:inline-block;width:26px;height:26px;line-height:26px;text-align:center;border-radius:50%;background:var(--rojo);color:#fff;margin-right:6px}
+button.chip{font:inherit;font-weight:700;cursor:pointer;padding:11px 18px}.ag-dia{font-size:1.05rem;margin:1.2em 0 .5em}.compromisos li{margin:.5em 0}
