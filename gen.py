@@ -99,6 +99,14 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
            indexar=True, extra_head="", og_tipo="website", lastmod=None):
     """ruta: '/venta-viviendas/bargas/' ; escribe OUT/ruta/index.html"""
     canon = BASE + ruta
+    # Google corta el título hacia los 65 caracteres y la descripción hacia los 160: la marca solo va si cabe
+    if len(titulo) > 68:
+        titulo = titulo.removesuffix(" | Inmobiliaria de Toledo")
+    if len(titulo) > 72:
+        titulo = titulo.replace("Valoración gratis online", "Valoración gratis")
+    if len(descripcion) > 165:
+        corte = descripcion[:166].rfind(". ")
+        descripcion = descripcion[:corte + 1] if corte >= 110 else descripcion[:158].rsplit(" ", 1)[0].rstrip(",;:. ") + "…"
     sch = [schema_agencia()] + (schemas or [])
     if migas:
         sch.append({"@context": "https://schema.org", "@type": "BreadcrumbList",
@@ -125,6 +133,10 @@ def pagina(ruta, titulo, descripcion, cuerpo, *, migas=None, schemas=None, prior
 <meta property="og:title" content="{e(titulo)}">
 <meta property="og:description" content="{e(descripcion)}">
 <meta property="og:url" content="{canon}">
+<meta property="og:image" content="{BASE}/assets/img/compartir.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="{C.ROJO}">
 <link rel="icon" href="/assets/img/icono-180.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/img/icono-180.png">
