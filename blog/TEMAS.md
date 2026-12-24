@@ -10,7 +10,7 @@ y enlaza a las páginas de la web que le corresponden (zona, valorador, guías).
 - [x] Precio de la vivienda en Toledo por barrios y pueblos → /blog/precio-vivienda-toledo-por-barrios/
 - [x] Cuánto vale mi casa en Toledo: cómo calcularlo paso a paso (Catastro, testigos, ajustes) → /blog/cuanto-vale-mi-casa-en-toledo/
 - [x] Vender un piso heredado en Toledo: pasos, papeles e impuestos → /blog/vender-piso-heredado-toledo/
-- [ ] Plusvalía municipal al vender una casa en Toledo: quién la paga y cómo se calcula
+- [x] Plusvalía municipal al vender una casa en Toledo: quién la paga y cómo se calcula → /blog/plusvalia-municipal-toledo/
 - [ ] Pisos en venta en el Polígono de Toledo (Santa María de Benquerencia): precios y qué tener en cuenta
 - [ ] Vivir en el Casco Histórico de Toledo: ventajas, inconvenientes y precio
 - [ ] Comprar casa en Bargas: urbanizaciones (Las Perdices, Santa Clara) y precios
