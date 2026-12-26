@@ -12,7 +12,7 @@ y enlaza a las páginas de la web que le corresponden (zona, valorador, guías).
 - [x] Vender un piso heredado en Toledo: pasos, papeles e impuestos → /blog/vender-piso-heredado-toledo/
 - [x] Plusvalía municipal al vender una casa en Toledo: quién la paga y cómo se calcula → /blog/plusvalia-municipal-toledo/
 - [x] Pisos en venta en el Polígono de Toledo (Santa María de Benquerencia): precios y qué tener en cuenta → /blog/pisos-en-venta-poligono-toledo/
-- [ ] Vivir en el Casco Histórico de Toledo: ventajas, inconvenientes y precio
+- [x] Vivir en el Casco Histórico de Toledo: ventajas, inconvenientes y precio → /blog/vivir-casco-historico-toledo/
 - [ ] Comprar casa en Bargas: urbanizaciones (Las Perdices, Santa Clara) y precios
 - [ ] Comprar casa en Olías del Rey: El Beato, casas de una planta y precio
 - [ ] Pisos en venta en Illescas: Señorío de Illescas o centro
